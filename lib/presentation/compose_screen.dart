@@ -29,7 +29,9 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _text = TextEditingController(text: draft?.body ?? '');
     _cw = TextEditingController(text: draft?.cw ?? '');
     _cwEnabled = (draft?.cw ?? '').isNotEmpty;
-    _visibility = DraftVisibility.fromWire(draft?.visibility);
+    _visibility = draft == null
+        ? widget.controller.defaultVisibility
+        : DraftVisibility.fromWire(draft.visibility);
     _localOnly = draft?.localOnly ?? false;
     _text.addListener(_onTextChanged);
     _cw.addListener(_onTextChanged);
@@ -88,24 +90,21 @@ class _ComposeScreenState extends State<ComposeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('CW'),
+            value: _cwEnabled,
+            onChanged: (value) => setState(() => _cwEnabled = value),
+          ),
           if (_cwEnabled) ...[
             TextField(
               controller: _cw,
               maxLines: 2,
               minLines: 1,
-              decoration: InputDecoration(
-                labelText: '内容の警告',
-                border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  tooltip: '警告を外す',
-                  icon: const Icon(Icons.close),
-                  onPressed: () {
-                    setState(() {
-                      _cwEnabled = false;
-                      _cw.clear();
-                    });
-                  },
-                ),
+              decoration: const InputDecoration(
+                labelText: 'CW',
+                hintText: '内容の警告',
+                border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
@@ -124,11 +123,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              if (!_cwEnabled)
-                TextButton(
-                  onPressed: () => setState(() => _cwEnabled = true),
-                  child: const Text('内容の警告を付ける'),
-                ),
+              const Text('公開範囲'),
               const Spacer(),
               DropdownButton<DraftVisibility>(
                 value: _visibility,

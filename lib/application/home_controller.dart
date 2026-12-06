@@ -3,19 +3,26 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 
 /// ホーム画面（選択中のアカウントの下書き一覧）の状態。
 class HomeController extends ChangeNotifier {
-  HomeController(this._accounts, this._drafts, {SyncOrchestrator? sync}) {
+  HomeController(
+    this._accounts,
+    this._drafts, {
+    SettingsService? settings,
+    SyncOrchestrator? sync,
+  }) : settingsService = settings {
     _sync = sync;
     _sync?.addListener(_onSyncChanged);
   }
 
   final AccountService _accounts;
   final DraftService _drafts;
+  final SettingsService? settingsService;
   late final SyncOrchestrator? _sync;
 
   List<AccountRow> _all = const [];
@@ -23,6 +30,7 @@ class HomeController extends ChangeNotifier {
   List<DraftRow> _draftsForCurrent = const [];
   bool _loading = true;
   String? _error;
+  DraftVisibility _defaultVisibility = DraftVisibility.public;
   bool _refreshing = false;
   bool _refreshAgain = false;
 
@@ -42,7 +50,16 @@ class HomeController extends ChangeNotifier {
 
   bool get wifiAvailable => _sync?.wifiAvailable ?? false;
 
+  /// 新しい下書きの初期値（設定画面で変える）。
+  DraftVisibility get defaultVisibility => _defaultVisibility;
+
   AccountService get accountService => _accounts;
+
+  Future<void> setDefaultVisibility(DraftVisibility value) async {
+    await settingsService?.setDefaultVisibility(value);
+    _defaultVisibility = value;
+    notifyListeners();
+  }
   DraftService get draftService => _drafts;
   SyncOrchestrator? get sync => _sync;
 
@@ -56,6 +73,8 @@ class HomeController extends ChangeNotifier {
     _loading = true;
     notifyListeners();
     try {
+      _defaultVisibility =
+          await settingsService?.defaultVisibility() ?? _defaultVisibility;
       _all = await _accounts.accounts();
       if (_all.isEmpty) {
         _current = null;

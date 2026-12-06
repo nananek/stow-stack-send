@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/domain/instance_uri.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
@@ -57,7 +56,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
     final session = widget.miAuth.newSession();
     final url = widget.miAuth.authorizationUri(base, session);
-    unawaited((widget.authorizationLauncher ?? _openAuthorization)(url));
+    unawaited(
+      (widget.authorizationLauncher ?? widget.miAuth.openAuthorization)(url),
+    );
 
     final deadline = DateTime.now().add(_timeout);
     while (mounted && DateTime.now().isBefore(deadline)) {
@@ -103,17 +104,6 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   }
 
   AccountService get _service => widget.service;
-
-  Future<void> _openAuthorization(Uri url) async {
-    try {
-      await FlutterWebAuth2.authenticate(
-        url: url.toString(),
-        callbackUrlScheme: MiAuthClient.callbackScheme,
-      );
-    } catch (_) {
-      // ブラウザが無い場合や、承認せずに戻った場合はポーリング側で拾う。
-    }
-  }
 
   String _describe(DioException e) {
     final status = e.response?.statusCode;
