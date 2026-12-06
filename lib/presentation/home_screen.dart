@@ -5,6 +5,7 @@ import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/accounts_screen.dart';
 import 'package:stowstacksend/presentation/compose_screen.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
+import 'package:stowstacksend/presentation/theme.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -28,6 +29,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     widget.controller.addListener(_onChanged);
     widget.controller.load();
+    // 回線の現在値を確認し、復帰の待ち受けを始める（design §11.2）。
+    widget.controller.startSync();
   }
 
   @override
@@ -123,10 +126,15 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                current == null
-                    ? 'Stow Stack Send'
-                    : '@${current.username}@${current.host}',
+              // 長いハンドル（@user@sub.example）でもはみ出さないように。
+              Flexible(
+                child: Text(
+                  current == null
+                      ? 'Stow Stack Send'
+                      : '@${current.username}@${current.host}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               if (controller.accounts.length > 1)
                 const Icon(Icons.arrow_drop_down),
@@ -147,6 +155,12 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => _compose(),
               tooltip: '書く',
               child: const Icon(Icons.edit_outlined),
+            ),
+      bottomNavigationBar: current == null
+          ? null
+          : DraftCountBanner(
+              total: controller.draftCount,
+              queued: controller.queuedCount,
             ),
       body: _buildBody(),
     );
@@ -193,33 +207,162 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
     return ListView.separated(
+      // バナーが最後の行に重ならないよう、下に余白を足す。
+      padding: const EdgeInsets.only(bottom: AppSpace.s6),
       itemCount: controller.drafts.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
         final draft = controller.drafts[index];
-        final state = DraftState.fromWire(draft.state);
-        return ListTile(
-          title: Text(
-            draft.body.isEmpty ? '(本文なし)' : draft.body,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: Text(
-            '${state.label} ・ ${formatDraftTime(draft.updatedAt)}',
-          ),
-          onTap: () => _compose(draft: draft),
-          trailing: PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'delete') {
-                controller.deleteDraft(draft.id);
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'delete', child: Text('削除')),
-            ],
-          ),
+        return _DraftRow(
+          draft: draft,
+          wifiAvailable: controller.wifiAvailable,
+          onOpen: draftIsEditable(draft) ? () => _compose(draft: draft) : null,
+          onSend: () => controller.sendDraft(draft.id),
+          onDelete: () => controller.deleteDraft(draft.id),
         );
       },
+    );
+  }
+}
+
+/// `sent` は編集しない。`sending` 中はスナップショットを送っている（design §3.2）。
+bool draftIsEditable(DraftRow draft) {
+  final state = DraftState.fromWire(draft.state);
+  return state != DraftState.sent && state != DraftState.sending;
+}
+
+/// 行の 1 行目。「送信待ち ・ 12/07 09:00」。
+String draftStatusLine(DraftRow draft) {
+  final state = DraftState.fromWire(draft.state);
+  return '${state.label} ・ ${formatDraftTime(draft.updatedAt)}';
+}
+
+/// 行の 2 行目。待っている理由・失敗の理由を 1 行だけ。
+///
+/// Wi-Fi が無いときの `queued` は「Wi-Fi 待ち」。送信ボタンを押したのに
+/// 何も起きない、と見えないようにするため。
+String? draftDetailLine(
+  DraftRow draft, {
+  required bool wifiAvailable,
+  DateTime? now,
+}) {
+  final state = DraftState.fromWire(draft.state);
+  switch (state) {
+    case DraftState.queued:
+      if (!wifiAvailable) {
+        return 'Wi-Fi 待ち';
+      }
+      final next = draft.nextAttemptAt;
+      if (next != null && next > (now ?? DateTime.now()).millisecondsSinceEpoch) {
+        return '${formatDraftTime(next)} に再試行';
+      }
+      return null;
+    case DraftState.blocked:
+      return '再認証してください';
+    case DraftState.failed:
+      final message = draft.lastErrorMessage;
+      return (message == null || message.isEmpty) ? '送信できませんでした' : message;
+    case DraftState.local:
+    case DraftState.sending:
+    case DraftState.sent:
+      return null;
+  }
+}
+
+class _DraftRow extends StatelessWidget {
+  const _DraftRow({
+    required this.draft,
+    required this.wifiAvailable,
+    required this.onOpen,
+    required this.onSend,
+    required this.onDelete,
+  });
+
+  final DraftRow draft;
+  final bool wifiAvailable;
+  final VoidCallback? onOpen;
+  final VoidCallback onSend;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = DraftState.fromWire(draft.state);
+    final detail = draftDetailLine(draft, wifiAvailable: wifiAvailable);
+    final canSend = state != DraftState.sent && state != DraftState.sending;
+    return ListTile(
+      title: Text(
+        draft.body.isEmpty ? '(本文なし)' : draft.body,
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        detail == null
+            ? draftStatusLine(draft)
+            : '${draftStatusLine(draft)}\n$detail',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      isThreeLine: detail != null,
+      onTap: onOpen,
+      trailing: PopupMenuButton<String>(
+        onSelected: (value) {
+          if (value == 'send') {
+            onSend();
+          } else if (value == 'delete') {
+            onDelete();
+          }
+        },
+        itemBuilder: (context) => [
+          if (canSend)
+            PopupMenuItem(
+              value: 'send',
+              child: Text(
+                state == DraftState.failed || state == DraftState.blocked
+                    ? '再試行'
+                    : '送信',
+              ),
+            ),
+          const PopupMenuItem(value: 'delete', child: Text('削除')),
+        ],
+      ),
+    );
+  }
+}
+
+/// 画面下に常設する件数のバナー（design §11.2）。
+///
+/// リアクションの件数は M7 で足す。いまは下書きだけ。
+class DraftCountBanner extends StatelessWidget {
+  const DraftCountBanner({
+    super.key,
+    required this.total,
+    required this.queued,
+  });
+
+  final int total;
+  final int queued;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: AppColors.surfaceWarm,
+        border: Border(top: BorderSide(color: AppColors.line)),
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s4,
+        vertical: AppSpace.s3,
+      ),
+      child: SafeArea(
+        top: false,
+        child: Text(
+          '下書き $total 件（送信待ち $queued）',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: AppColors.foreground,
+          ),
+        ),
+      ),
     );
   }
 }
