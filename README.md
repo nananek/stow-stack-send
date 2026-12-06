@@ -10,6 +10,8 @@ Wi-Fi が戻るまで下書きを溜め、戻ったらまとめて知らせる M
 
 設計は [docs/design.md](docs/design.md) を参照。
 
+配布ページ: <https://nananek.github.io/stow-stack-send/>（APK は Releases）
+
 ## 開発
 
 Flutter 3.50.2 / Dart 3.14.2 で動く。Android SDK（JDK 同梱）と Flutter SDK の場所は環境ごとに違うので、置き場所に合わせて次を通す。
