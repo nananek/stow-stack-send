@@ -1,4 +1,6 @@
 import 'package:drift/native.dart';
+import 'dart:io' show Platform;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
@@ -20,6 +22,11 @@ const _host = String.fromEnvironment(
   defaultValue: 'http://127.0.0.1:3000',
 );
 const _adminToken = String.fromEnvironment('MISSKEY_ADMIN_TOKEN');
+
+/// CI では token が無ければ skip ではなく失敗させる（E2E が黙って通るのを防ぐ）。
+final Object _skip = (_adminToken.isEmpty && !Platform.environment.containsKey('CI'))
+    ? 'MISSKEY_ADMIN_TOKEN 未設定'
+    : false;
 
 class _MemoryTokenStore implements TokenStore {
   final Map<String, String> values = {};
@@ -84,7 +91,7 @@ void main() {
 
       await db.close();
     },
-    skip: _adminToken.isEmpty ? 'MISSKEY_ADMIN_TOKEN 未設定' : false,
+    skip: _skip,
   );
 
   test(
@@ -96,6 +103,6 @@ void main() {
 
       expect(await miAuth.check(base, session), isNull);
     },
-    skip: _adminToken.isEmpty ? 'MISSKEY_ADMIN_TOKEN 未設定' : false,
+    skip: _skip,
   );
 }

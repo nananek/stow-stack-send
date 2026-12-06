@@ -55,6 +55,7 @@ jobs:
 
       - name: E2E against the real instance
         run: |
+          test -n "$MISSKEY_ADMIN_TOKEN" || { echo "MISSKEY_ADMIN_TOKEN が空です"; exit 1; }
           flutter test test/real_misskey_test.dart \
             --dart-define=MISSKEY_HOST="$MISSKEY_HOST" \
             --dart-define=MISSKEY_ADMIN_TOKEN="$MISSKEY_ADMIN_TOKEN"
