@@ -1,0 +1,22 @@
+# E2E 用の最小 Misskey。CI のランナー上で立て、http://127.0.0.1:3000 で叩く。
+services:
+  web:
+    image: ghcr.io/nananek/misskey:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - db
+      - redis
+    volumes:
+      - ./config:/misskey/.config:ro
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: misskey
+      POSTGRES_USER: misskey
+      POSTGRES_DB: misskey
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped

@@ -52,6 +52,8 @@ class MiAuthClient {
     try {
       response = await _dio.postUri<dynamic>(
         apiUri(base, ['api', 'miauth', session, 'check']),
+        // Misskey は content-type: application/json で空ボディを 400 にする。
+        data: const <String, dynamic>{},
       );
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {

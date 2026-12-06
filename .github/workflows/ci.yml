@@ -35,6 +35,35 @@ jobs:
       - name: Test
         run: flutter test
 
+  e2e:
+    needs: analyze-and-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Start a real Misskey
+        run: bash tool/misskey-e2e/start.sh
+
+      - run: flutter pub get
+
+      - name: E2E against the real instance
+        run: |
+          test -n "$MISSKEY_ADMIN_TOKEN" || { echo "MISSKEY_ADMIN_TOKEN が空です"; exit 1; }
+          flutter test test/real_misskey_test.dart \
+            --dart-define=MISSKEY_HOST="$MISSKEY_HOST" \
+            --dart-define=MISSKEY_ADMIN_TOKEN="$MISSKEY_ADMIN_TOKEN"
+
+      - name: Instance logs
+        if: failure()
+        run: docker compose -f tool/misskey-e2e/docker-compose.yml logs --tail 100
+
   build-apk:
     needs: analyze-and-test
     runs-on: ubuntu-latest
