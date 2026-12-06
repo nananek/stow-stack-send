@@ -80,6 +80,7 @@ flutter test integration_test/app_test.dart -d emulator-5558
   `main` にはブランチ保護が掛かっていて、`analyze-and-test` が通らないと merge できない。
 - ブランチ名は `<type>/<topic>`（`feat/paper-theme`、`fix/miauth-timeout` など）。
 - merge は squash。タイトルは `<type>: <要約>` にして、本文に判断の理由を残す。
+- リリース名はバージョン番号だけ（`v0.1.0`）。`(開発版)` や日付を付けない。タグも同じ。
 - CI は `.github/workflows/ci.yml`。`flutter analyze` → `flutter test` →
   生成物（`*.g.dart`）の差分チェック → debug APK のビルド。
   `build_runner` を回して差分が出たら、生成物を commit し忘れている。
