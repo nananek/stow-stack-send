@@ -67,6 +67,23 @@ flutter test integration_test/app_test.dart -d emulator-5558
 色・影・角丸・文字サイズは `lib/presentation/theme.dart` のトークンと `ThemeData` だけを触り、
 画面側で色を直書きしない。
 
+## 配布（Pages と F-Droid）
+
+ページも F-Droid リポジトリも、このリポジトリの `gh-pages` ブランチに置く。別リポジトリを作らない。
+
+```text
+gh-pages/
+├─ index.html      配布ページ
+├─ qr.png          F-Droid 用 QR（docs/fdroid-qr.png と同じ内容）
+└─ fdroid/repo/    署名済み索引 + APK
+```
+
+- GitHub Pages の source は `gh-pages` ブランチ（workflow 配信にしない）。
+- F-Droid のメタデータは `fdroid/metadata/<packageId>.yml`。
+- APK を差し替えたら `tool/fdroid-update.sh <apk>` で索引を作り直す。
+  索引署名鍵は `~/.config/fdroid/` に置き、**commit しない**（無くすと利用者が追加し直しになる）。
+- README と配布ページに載せる指紋は、鍵を変えたら両方直す。
+
 ## テストの方針
 
 - 入力が結果を変えることをテストで固定する（ドラフトの並び、アカウント切替、cascade 削除など）。

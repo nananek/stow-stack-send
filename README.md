@@ -10,7 +10,18 @@ Wi-Fi が戻るまで下書きを溜め、戻ったらまとめて知らせる M
 
 設計は [docs/design.md](docs/design.md) を参照。
 
-配布ページ: <https://nananek.github.io/stow-stack-send/>（APK は Releases）
+## Install
+
+F-Droid から入れる（Android のみ）。
+
+<img src="docs/fdroid-qr.png" alt="F-Droid リポジトリ追加用の QR" width="220">
+
+- リポジトリ: `https://nananek.github.io/stow-stack-send/fdroid/repo`
+- 指紋 (SHA-256): `A3:7C:03:E3:47:F6:19:A4:2A:BC:EB:CF:F8:E5:7C:48:FF:F2:13:49:9B:8C:6F:41:AF:BA:6A:01:82:EC:B6:5D`
+- 追加: F-Droid → 設定 → リポジトリ → ＋ → QR をスキャン
+
+APK を直接入れる場合は [Releases](https://github.com/nananek/stow-stack-send/releases/latest)。
+配布ページ: <https://nananek.github.io/stow-stack-send/>
 
 ## 開発
 
@@ -45,6 +56,29 @@ flutter test integration_test/app_test.dart -d emulator-5558
 - アプリはデバッグビルドのときだけ、ループバックと `10.0.2.2` への平文 http を許す。
   リリースビルドは https のみ。
 - 実機ではインスタンスのホスト名を入れて「MiAuth で承認」→ ブラウザで承認する。
+
+### 配布
+
+ページと F-Droid リポジトリは、このリポジトリの `gh-pages` ブランチに置く（別リポジトリは作らない）。
+
+```text
+gh-pages/
+├─ index.html        配布ページ（紙面系の配色）
+├─ qr.png            F-Droid 用 QR（docs/fdroid-qr.png と同じ内容）
+└─ fdroid/repo/      署名済みインデックスと APK
+```
+
+APK を更新したら、リポジトリ署名鍵で索引を作り直して push する。
+
+```sh
+flutter build apk --release
+tool/fdroid-update.sh build/app/outputs/flutter-apk/app-release.apk
+```
+
+- 署名鍵は `~/.config/fdroid/stow-stack-send.p12`（パスワードは同ディレクトリの `pass`、0600）。
+  **commit しない。無くすと利用者はリポジトリを追加し直しになる。**
+- インデックス署名鍵の指紋は README と配布ページに書く。変えるときは両方直す。
+- `versionCode` を上げないと F-Droid は更新を出さない（`pubspec.yaml` の `+N`）。
 
 ## License
 

@@ -1,0 +1,12 @@
+Categories:
+  - Internet
+License: MIT
+AuthorName: nananek
+WebSite: https://github.com/nananek/stow-stack-send
+SourceCode: https://github.com/nananek/stow-stack-send
+IssueTracker: https://github.com/nananek/stow-stack-send/issues
+AutoName: Stow Stack Send
+Summary: Wi-Fi が戻るまで下書きを溜める Misskey クライアント
+Description: |-
+  Wi-Fi が戻るまで下書きを端末に溜め、戻ったらまとめて送る Misskey クライアント。
+  タイムラインは持たない。下書きは端末のみ。
