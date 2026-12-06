@@ -68,15 +68,15 @@ gh-pages/
 └─ fdroid/repo/      署名済みインデックスと APK
 ```
 
-APK を更新したら、リポジトリ署名鍵で索引を作り直して push する。
+版を出すのは tag を push するだけ。CI が署名済み APK を Release に添付し、F-Droid の索引も更新する。
 
 ```sh
-flutter build apk --release
-tool/fdroid-update.sh build/app/outputs/flutter-apk/app-release.apk
+git tag v0.1.1 && git push origin v0.1.1
 ```
 
-- 署名鍵は `~/.config/fdroid/stow-stack-send.p12`（パスワードは同ディレクトリの `pass`、0600）。
-  **commit しない。無くすと利用者はリポジトリを追加し直しになる。**
+- 署名鍵は GitHub Actions の secrets に置く（`APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
+  `APP_KEY_PASSWORD` / `FDROID_KEYSTORE_B64` / `FDROID_CONFIG_YML`）。commit しない。
+- 手元で索引を作り直すときは `tool/fdroid-update.sh <apk>`（鍵は `~/.config/fdroid/` の控え）。
 - インデックス署名鍵の指紋は README と配布ページに書く。変えるときは両方直す。
 - `versionCode` を上げないと F-Droid は更新を出さない（`pubspec.yaml` の `+N`）。
 
