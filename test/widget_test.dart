@@ -1,9 +1,11 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/app.dart';
 import 'package:stowstacksend/application/account_service.dart';
-import 'package:stowstacksend/application/accounts_controller.dart';
+import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/api_uri.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
@@ -27,19 +29,20 @@ void main() {
   testWidgets('アカウントが無ければ追加を促す', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);
-    final controller = AccountsController(
+    final home = HomeController(
       AccountService(db: db, tokens: _MemoryTokenStore()),
+      DraftService(db: db),
     );
 
     await tester.pumpWidget(
       StowStackSendApp(
-        controller: controller,
+        home: home,
         miAuth: MiAuthClient(dio: defaultDio()),
       ),
     );
 
     await tester.runAsync(() async {
-      while (controller.loading) {
+      while (home.loading) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     });
@@ -47,6 +50,46 @@ void main() {
 
     expect(find.text('アカウントがありません'), findsOneWidget);
     expect(find.text('アカウントを追加'), findsOneWidget);
+  });
+
+  testWidgets('アカウントがあれば下書き一覧と書くボタンが出る', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final accounts = AccountService(db: db, tokens: _MemoryTokenStore());
+    final drafts = DraftService(db: db);
+    final account = await accounts.db
+        .into(accounts.db.accounts)
+        .insert(
+          AccountsCompanion.insert(
+            id: 'a1',
+            host: 'misskey.example',
+            userId: 'u1',
+            username: 'nana',
+            tokenRef: 'ref',
+            addedAt: 1,
+            isPrimary: const Value(true),
+          ),
+        );
+    expect(account, 1);
+    await drafts.create(accountId: 'a1', text: '機内モードで書いた下書き');
+
+    final home = HomeController(accounts, drafts);
+    await tester.pumpWidget(
+      StowStackSendApp(
+        home: home,
+        miAuth: MiAuthClient(dio: defaultDio()),
+      ),
+    );
+    await tester.runAsync(() async {
+      while (home.loading) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pump();
+
+    expect(find.text('@nana@misskey.example'), findsOneWidget);
+    expect(find.text('機内モードで書いた下書き'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
   });
 
   testWidgets('ホスト名が不正ならエラーを出す', (tester) async {

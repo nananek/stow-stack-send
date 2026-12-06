@@ -26,7 +26,7 @@ flutter test                    # ユニット・ウィジェットテスト
 flutter build apk --debug
 ```
 
-### M0（雛形・MiAuth・アカウント一覧）の確認
+### 端末での確認（MiAuth・アカウント・下書き）
 
 ホストでスタブ Misskey を立て、エミュレータ上の実アプリで通す。
 
@@ -36,7 +36,7 @@ python3 tool/stub_misskey.py --port 8000 &
 $ANDROID_HOME/emulator/emulator -avd stow_test -port 5558 \
   -no-window -no-audio -gpu swiftshader_indirect -no-snapshot &
 
-flutter test integration_test/m0_test.dart -d emulator-5558
+flutter test integration_test/app_test.dart -d emulator-5558
 ```
 
 - AVD はリポジトリ内の `.avd/`（git 管理外）。`ANDROID_AVD_HOME=$PWD/.avd` で起動する。

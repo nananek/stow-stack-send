@@ -1,17 +1,17 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:stowstacksend/application/accounts_controller.dart';
+import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
-import 'package:stowstacksend/presentation/accounts_screen.dart';
+import 'package:stowstacksend/presentation/home_screen.dart';
 
 class StowStackSendApp extends StatelessWidget {
   const StowStackSendApp({
     super.key,
-    required this.controller,
+    required this.home,
     required this.miAuth,
     this.authorizationLauncher,
   });
 
-  final AccountsController controller;
+  final HomeController home;
   final MiAuthClient miAuth;
   final Future<void> Function(Uri url)? authorizationLauncher;
 
@@ -27,8 +27,8 @@ class StowStackSendApp extends StatelessWidget {
       locale: const Locale('ja'),
       supportedLocales: const [Locale('ja')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: AccountsScreen(
-        controller: controller,
+      home: HomeScreen(
+        controller: home,
         miAuth: miAuth,
         authorizationLauncher: authorizationLauncher,
       ),

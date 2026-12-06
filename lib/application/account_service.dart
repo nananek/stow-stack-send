@@ -75,6 +75,18 @@ class AccountService {
     return (db.select(db.accounts)..where((t) => t.id.equals(id))).getSingle();
   }
 
+  /// 選択中のアカウントを 1 つだけ true にする。
+  Future<void> setPrimary(String id) async {
+    await db.transaction(() async {
+      await db
+          .update(db.accounts)
+          .write(const AccountsCompanion(isPrimary: Value(false)));
+      await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
+        const AccountsCompanion(isPrimary: Value(true)),
+      );
+    });
+  }
+
   Future<void> remove(String id) async {
     final row = await (db.select(
       db.accounts,

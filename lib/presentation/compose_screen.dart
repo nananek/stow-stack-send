@@ -1,0 +1,156 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/domain/draft.dart';
+import 'package:stowstacksend/infrastructure/db/database.dart';
+
+class ComposeScreen extends StatefulWidget {
+  const ComposeScreen({super.key, required this.controller, this.draft});
+
+  final HomeController controller;
+  final DraftRow? draft;
+
+  @override
+  State<ComposeScreen> createState() => _ComposeScreenState();
+}
+
+class _ComposeScreenState extends State<ComposeScreen> {
+  late final TextEditingController _text;
+  late final TextEditingController _cw;
+  late DraftVisibility _visibility;
+  late bool _localOnly;
+  bool _cwEnabled = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final draft = widget.draft;
+    _text = TextEditingController(text: draft?.body ?? '');
+    _cw = TextEditingController(text: draft?.cw ?? '');
+    _cwEnabled = (draft?.cw ?? '').isNotEmpty;
+    _visibility = DraftVisibility.fromWire(draft?.visibility);
+    _localOnly = draft?.localOnly ?? false;
+    _text.addListener(_onTextChanged);
+    _cw.addListener(_onTextChanged);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _cw.dispose();
+    super.dispose();
+  }
+
+  void _onTextChanged() {
+    setState(() {});
+  }
+
+  bool get _canSave =>
+      _text.text.trim().isNotEmpty ||
+      (_cwEnabled && _cw.text.trim().isNotEmpty);
+
+  Future<void> _save() async {
+    if (!_canSave || _saving) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.controller.saveDraft(
+        id: widget.draft?.id,
+        text: _text.text,
+        cw: _cwEnabled ? _cw.text : null,
+        visibility: _visibility,
+        localOnly: _localOnly,
+      );
+      if (mounted) {
+        Navigator.of(context).pop(true);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.draft == null ? '書く' : '下書き'),
+        actions: [
+          TextButton(
+            onPressed: _canSave && !_saving ? _save : null,
+            child: const Text('保存'),
+          ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (_cwEnabled) ...[
+            TextField(
+              controller: _cw,
+              maxLines: 2,
+              minLines: 1,
+              decoration: InputDecoration(
+                labelText: '内容の警告',
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  tooltip: '警告を外す',
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    setState(() {
+                      _cwEnabled = false;
+                      _cw.clear();
+                    });
+                  },
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            controller: _text,
+            autofocus: widget.draft == null,
+            maxLines: null,
+            minLines: 10,
+            keyboardType: TextInputType.multiline,
+            decoration: const InputDecoration(
+              hintText: 'いまは下書きです。送信は Wi-Fi が戻ってから。',
+              border: InputBorder.none,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (!_cwEnabled)
+                TextButton(
+                  onPressed: () => setState(() => _cwEnabled = true),
+                  child: const Text('内容の警告を付ける'),
+                ),
+              const Spacer(),
+              DropdownButton<DraftVisibility>(
+                value: _visibility,
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _visibility = value);
+                  }
+                },
+                items: [
+                  for (final v in DraftVisibility.values)
+                    DropdownMenuItem(value: v, child: Text(v.label)),
+                ],
+              ),
+            ],
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('ローカル限定'),
+            value: _localOnly,
+            onChanged: (value) => setState(() => _localOnly = value),
+          ),
+        ],
+      ),
+    );
+  }
+}

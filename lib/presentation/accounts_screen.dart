@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:stowstacksend/application/accounts_controller.dart';
+import 'package:stowstacksend/application/account_service.dart';
+import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/presentation/add_account_screen.dart';
@@ -7,12 +8,14 @@ import 'package:stowstacksend/presentation/add_account_screen.dart';
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
     super.key,
-    required this.controller,
+    required this.service,
+    required this.drafts,
     required this.miAuth,
     this.authorizationLauncher,
   });
 
-  final AccountsController controller;
+  final AccountService service;
+  final DraftService drafts;
   final MiAuthClient miAuth;
   final Future<void> Function(Uri url)? authorizationLauncher;
 
@@ -21,22 +24,35 @@ class AccountsScreen extends StatefulWidget {
 }
 
 class _AccountsScreenState extends State<AccountsScreen> {
+  List<AccountRow> _accounts = const [];
+  bool _loading = true;
+  String? _error;
+
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_onChanged);
-    widget.controller.load();
+    _load();
   }
 
-  @override
-  void dispose() {
-    widget.controller.removeListener(_onChanged);
-    super.dispose();
-  }
-
-  void _onChanged() {
-    if (mounted) {
-      setState(() {});
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final accounts = await widget.service.accounts();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _accounts = accounts;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -44,23 +60,29 @@ class _AccountsScreenState extends State<AccountsScreen> {
     final account = await Navigator.of(context).push<AccountRow>(
       MaterialPageRoute(
         builder: (_) => AddAccountScreen(
-          service: widget.controller.service,
+          service: widget.service,
           miAuth: widget.miAuth,
           authorizationLauncher: widget.authorizationLauncher,
         ),
       ),
     );
     if (account != null && mounted) {
-      await widget.controller.load();
+      await _load();
     }
   }
 
   Future<void> _confirmRemove(AccountRow account) async {
+    final drafts = await widget.drafts.countFor(account.id);
+    if (!mounted) {
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('@${account.username}@${account.host}'),
-        content: const Text('このアカウントを削除しますか。'),
+        content: Text(
+          drafts == 0 ? 'このアカウントを削除しますか。' : 'このアカウントと、下書き $drafts 件を削除します。',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -74,16 +96,16 @@ class _AccountsScreenState extends State<AccountsScreen> {
       ),
     );
     if (ok == true) {
-      await widget.controller.remove(account.id);
+      await widget.service.remove(account.id);
+      await _load();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final controller = widget.controller;
     return Scaffold(
       appBar: AppBar(title: const Text('アカウント')),
-      floatingActionButton: controller.loading || controller.accounts.isEmpty
+      floatingActionButton: _loading || _accounts.isEmpty
           ? null
           : FloatingActionButton(
               onPressed: _addAccount,
@@ -95,19 +117,18 @@ class _AccountsScreenState extends State<AccountsScreen> {
   }
 
   Widget _buildBody() {
-    final controller = widget.controller;
-    if (controller.loading) {
+    if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (controller.error != null) {
+    if (_error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(controller.error!, textAlign: TextAlign.center),
+          child: Text(_error!, textAlign: TextAlign.center),
         ),
       );
     }
-    if (controller.accounts.isEmpty) {
+    if (_accounts.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -120,24 +141,30 @@ class _AccountsScreenState extends State<AccountsScreen> {
       );
     }
     return ListView.separated(
-      itemCount: controller.accounts.length,
+      itemCount: _accounts.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
-        final account = controller.accounts[index];
+        final account = _accounts[index];
         return ListTile(
           leading: _Avatar(account: account),
           title: Text('@${account.username}@${account.host}'),
           subtitle: account.displayName == null
               ? null
               : Text(account.displayName!),
-          trailing: PopupMenuButton<String>(
-            onSelected: (value) {
-              if (value == 'remove') {
-                _confirmRemove(account);
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: 'remove', child: Text('削除')),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (account.isPrimary) const Icon(Icons.check),
+              PopupMenuButton<String>(
+                onSelected: (value) {
+                  if (value == 'remove') {
+                    _confirmRemove(account);
+                  }
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'remove', child: Text('削除')),
+                ],
+              ),
             ],
           ),
         );
