@@ -1,0 +1,87 @@
+# AGENT.md
+
+エージェント（Claude Code / Codex / Hermes など）がこのリポジトリで作業するときの前提。
+仕様の正は [docs/design.md](docs/design.md)。ここには**作り方**だけを書く。
+
+## これは何か
+
+Wi-Fi が戻るまで下書きを端末に溜め、戻ったらまとめて送る Misskey クライアント（Android のみ、Flutter）。
+タイムラインは持たない。下書きは端末のみ。通知はリアクション・返信・引用をノート単位でまとめる。
+
+## 構成
+
+```text
+lib/
+├─ domain/          値と規則（Draft, DraftVisibility, instance URI の正規化）
+├─ application/     サービスと状態（AccountService, DraftService, HomeController）
+├─ infrastructure/  DB (Drift) / Misskey API / secure storage
+└─ presentation/    画面とテーマ（theme.dart が配色・余白の唯一の出どころ）
+integration_test/   端末（エミュレータ）で実アプリを動かす確認
+tool/               開発用のスタブ（stub_misskey.py）
+```
+
+- 状態管理は `ChangeNotifier` で足りる範囲に留める。フレームワークを先行して増やさない。
+- Misskey API は自前の Dio ラッパーで叩く。`misskey_dart` の `ApiService` / `MisskeyServer` は
+  `LogInterceptor` がトークンと本文を出すので、そのまま使わない。
+- トークンは `flutter_secure_storage`。DB にはキー名（`tokenRef`）だけを持つ。
+- Drift のスキーマを変えたら `schemaVersion` を上げ、`MigrationStrategy.onUpgrade` に移行を書く。
+  `lib/**/*.g.dart` は commit する（build_runner を回さない環境でもビルドできるように）。
+
+## コマンド
+
+Flutter SDK の場所は環境ごとに違う。`flutter` が PATH に無ければ置き場所を足す。
+
+```sh
+export PATH="$HOME/flutter/bin:$PATH"
+export ANDROID_HOME="$HOME/android-sdk"
+export JAVA_HOME="$ANDROID_HOME/jdk"
+
+flutter pub get
+dart run build_runner build       # Drift の生成物を作り直す
+flutter analyze                   # 0 issue を保つ
+flutter test                      # ユニット・ウィジェット
+flutter build apk --debug
+```
+
+端末での確認（ホストでスタブを立て、エミュレータ上の実アプリで通す）:
+
+```sh
+python3 tool/stub_misskey.py --port 8000 &
+
+$ANDROID_HOME/emulator/emulator -avd stow_test -port 5558 \
+  -no-window -no-audio -gpu swiftshader_indirect -no-snapshot &
+
+flutter test integration_test/app_test.dart -d emulator-5558
+```
+
+- AVD はリポジトリ内の `.avd/`（git 管理外）。`ANDROID_AVD_HOME=$PWD/.avd` で起動する。
+- integration_test は**終わると APK をアンインストールする**。直後の `pm path` が空でも異常ではない。
+- アプリはデバッグビルドのときだけ、ループバックと `10.0.2.2` への平文 http を許す。
+- ブラウザを開くフローをテストで踏むと Chrome が前面に出て `pump()` が返らなくなる。
+  `authorizationLauncher` に no-op を渡す。
+
+## UI
+
+見た目は quagent の hub と同じ系統（明るい面・1 色のアクセント・1px 罫線）。規約は
+[.agent/skills/ui-design/SKILL.md](.agent/skills/ui-design/SKILL.md) が正。
+色・影・角丸・文字サイズは `lib/presentation/theme.dart` のトークンと `ThemeData` だけを触り、
+画面側で色を直書きしない。
+
+## テストの方針
+
+- 入力が結果を変えることをテストで固定する（ドラフトの並び、アカウント切替、cascade 削除など）。
+- 端末テストはスタブの返すユーザー名に依存させない（スタブは呼ばれるたびに別のユーザーを返す）。
+  期待値は保存後の DB / controller から取る。
+- ネットワークが要る経路は、ローカルのスタブに対してだけ確認する。実インスタンスは使わない。
+
+## コミット
+
+- 外に出すリポジトリなので **rga で署名する**（`git commit -S`、`%G?` が `U`/`G` を確認）。
+- メッセージは `<type>: <要約>`（feat / fix / test / docs / refactor）。本文に判断の理由を書く。
+- マシン固有の値（ホスト名・tailnet 名・IP・絶対パス・uid）を書かない。文書でも
+  「このホストの」のような言い回しを避け、`$HOME` かプレースホルダにする。
+
+## 触らない
+
+- `docs/design.md` の決定事項（スコープ・API スコープ・通知の方針）。変えるなら先に相談する。
+- `.avd/`（検証用 AVD）と `build/`。どちらも git 管理外。

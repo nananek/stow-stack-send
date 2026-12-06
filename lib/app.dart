@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/presentation/home_screen.dart';
+import 'package:stowstacksend/presentation/theme.dart';
 
 class StowStackSendApp extends StatelessWidget {
   const StowStackSendApp({
@@ -20,10 +21,7 @@ class StowStackSendApp extends StatelessWidget {
     return MaterialApp(
       title: 'Stow Stack Send',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorSchemeSeed: const Color(0xFF3E6B8A),
-        brightness: Brightness.light,
-      ),
+      theme: buildAppTheme(),
       locale: const Locale('ja'),
       supportedLocales: const [Locale('ja')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

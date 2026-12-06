@@ -116,8 +116,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
             minLines: 10,
             keyboardType: TextInputType.multiline,
             decoration: const InputDecoration(
-              hintText: 'いまは下書きです。送信は Wi-Fi が戻ってから。',
-              border: InputBorder.none,
+              hintText: '本文',
+              alignLabelWithHint: true,
             ),
           ),
           const SizedBox(height: 8),
