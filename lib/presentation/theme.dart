@@ -1,21 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
-/// quagent の hub（Shirasagi ライト配色）に合わせたトークン。
+/// 紙面（paper）系のトークン。quagent の web-design 規約のベースパレット。
 ///
 /// `~/.config/quagent/skills/web-design` の規約どおり、明るい面・1 色のアクセント・
 /// 1px の罫線で階層を作る。影とグラデーションは使わない。
 abstract final class AppColors {
-  static const background = Color(0xFFF9F8F5);
-  static const surface = Color(0xFFEFF5F5);
+  static const background = Color(0xFFFFFFFF);
+  static const surface = Color(0xFFFAF9F6);
   static const surfaceWarm = Color(0xFFF3EFE7);
   static const paper = Color(0xFFFFFFFF);
-  static const line = Color(0xFFB8CED2);
-  static const foreground = Color(0xFF243A58);
-  static const muted = Color(0xFF617386);
-  static const accent = Color(0xFF31547F);
-  static const onAccent = Color(0xFFF9F8F5);
-  static const danger = Color(0xFF9D3E68);
-  static const ok = Color(0xFF28705D);
+  static const line = Color(0xFFE2DCD1);
+  static const foreground = Color(0xFF1F1D1A);
+  static const muted = Color(0xFF5F5A52);
+  static const accent = Color(0xFF2F5D50);
+  static const onAccent = Color(0xFFFFFFFF);
+  static const danger = Color(0xFFA33A32);
+  static const ok = Color(0xFF2F6B45);
 }
 
 /// 4/8 の倍数で統一する。

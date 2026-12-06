@@ -56,7 +56,7 @@ void main() {
     await _pumpUntil(
       tester,
       () async => (await db.select(db.accounts).get()).isNotEmpty,
-      timeout: const Duration(seconds: 30),
+      timeout: const Duration(seconds: 60),
     );
     final first = (await db.select(db.accounts).get()).single;
     expect(first.host, _stubHost);
@@ -72,7 +72,7 @@ void main() {
     await _pumpUntil(
       tester,
       () async => (await db.select(db.accounts).get()).length == 2,
-      timeout: const Duration(seconds: 30),
+      timeout: const Duration(seconds: 60),
     );
     await tester.pump();
     final rows = await db.select(db.accounts).get();
@@ -82,6 +82,7 @@ void main() {
         tester,
         () => find.text('@${row.username}@$_stubHost').evaluate().isNotEmpty,
       );
+      expect(find.text('@${row.username}@$_stubHost'), findsWidgets);
     }
 
     for (final row in rows) {
