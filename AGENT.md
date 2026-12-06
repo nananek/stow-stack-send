@@ -80,14 +80,21 @@ gh-pages/
 
 - GitHub Pages の source は `gh-pages` ブランチ（workflow 配信にしない）。
 - F-Droid のメタデータは `fdroid/metadata/<packageId>.yml`。
-- APK を差し替えたら `tool/fdroid-update.sh <apk>` で索引を作り直す。
-  索引署名鍵は `~/.config/fdroid/` に置き、**commit しない**（無くすと利用者が追加し直しになる）。
+- 版を出すのは **tag を push するだけ**（`v0.1.1` など）。`release.yml` が署名済み APK を作って
+  Release に添付し、`fdroid.yml` が索引を作り直して gh-pages に push する。
+- 鍵は **GitHub Actions の secrets** が正: `APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
+  `APP_KEY_PASSWORD` / `FDROID_KEYSTORE_B64` / `FDROID_CONFIG_YML`。
+  PR では復元しない（tag と release のときだけ）。
+- ローカルの `~/.config/stow-stack-send/` と `~/.config/fdroid/` は手元ビルド用の控え。
+  **commit しない。** 無くすと更新版を配れなくなるので、Actions の外にも必ず控えを残す。
+- オフラインで索引を作り直したいときだけ `tool/fdroid-update.sh <apk>`。
 - README と配布ページに載せる指紋は、鍵を変えたら両方直す。
 
 ### APK の署名鍵
 
-- アプリ署名鍵は `~/.config/stow-stack-send/release.jks`、パスワードは同ディレクトリの
-  `keystore.properties`（0600）。**どちらも commit しない。** 無くすと更新版を配れなくなる。
+- アプリ署名鍵は Actions secrets（`APP_KEYSTORE_B64` ほか）。手元では
+  `~/.config/stow-stack-send/release.jks` と `keystore.properties`（0600）に置く。
+  **どちらも commit しない。**
 - `android/app/build.gradle.kts` はそのファイルがあれば release をそれで署名し、
   無ければ debug 署名にフォールバックする（CI の debug ビルドが通るように）。
 - 署名証明書 (SHA-256): `DF:CC:4D:A9:DF:83:22:2D:59:79:58:7E:66:38:1B:58:F4:59:C2:1B:D3:3B:78:38:1D:5D:9D:91:58:5C:73:6B`

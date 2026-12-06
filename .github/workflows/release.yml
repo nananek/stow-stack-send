@@ -1,0 +1,52 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Restore the app signing key
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.config/stow-stack-send"
+          printf '%s' "${{ secrets.APP_KEYSTORE_B64 }}" | base64 -d > "$HOME/.config/stow-stack-send/release.jks"
+          cat > "$HOME/.config/stow-stack-send/keystore.properties" <<EOF
+          storeFile=$HOME/.config/stow-stack-send/release.jks
+          storePassword=${{ secrets.APP_KEYSTORE_PASSWORD }}
+          keyAlias=stowstacksend
+          keyPassword=${{ secrets.APP_KEY_PASSWORD }}
+          EOF
+          chmod 600 "$HOME/.config/stow-stack-send/release.jks" "$HOME/.config/stow-stack-send/keystore.properties"
+
+      - run: flutter pub get
+      - run: flutter build apk --release
+
+      - name: Name the artifact
+        run: cp build/app/outputs/flutter-apk/app-release.apk stow-stack-send.apk
+
+      - name: Create the release and attach the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" stow-stack-send.apk \
+            --title "${GITHUB_REF_NAME}" --generate-notes \
+          || gh release upload "${GITHUB_REF_NAME}" stow-stack-send.apk --clobber
