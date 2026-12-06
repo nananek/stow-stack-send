@@ -62,7 +62,7 @@ flutter test integration_test/app_test.dart -d emulator-5558
 
 ## UI
 
-見た目は quagent の hub と同じ系統（明るい面・1 色のアクセント・1px 罫線）。規約は
+見た目は紙面系（白・ベージュの明るい面・1 色のアクセント・1px 罫線）。規約は
 [.agent/skills/ui-design/SKILL.md](.agent/skills/ui-design/SKILL.md) が正。
 色・影・角丸・文字サイズは `lib/presentation/theme.dart` のトークンと `ThemeData` だけを触り、
 画面側で色を直書きしない。
@@ -74,9 +74,20 @@ flutter test integration_test/app_test.dart -d emulator-5558
   期待値は保存後の DB / controller から取る。
 - ネットワークが要る経路は、ローカルのスタブに対してだけ確認する。実インスタンスは使わない。
 
+## ブランチと PR
+
+- **`main` へ直接 push しない。** 変更は必ずブランチ → PR → CI 緑 → merge の順。
+  `main` にはブランチ保護が掛かっていて、`analyze-and-test` が通らないと merge できない。
+- ブランチ名は `<type>/<topic>`（`feat/paper-theme`、`fix/miauth-timeout` など）。
+- merge は squash。タイトルは `<type>: <要約>` にして、本文に判断の理由を残す。
+- CI は `.github/workflows/ci.yml`。`flutter analyze` → `flutter test` →
+  生成物（`*.g.dart`）の差分チェック → debug APK のビルド。
+  `build_runner` を回して差分が出たら、生成物を commit し忘れている。
+
 ## コミット
 
 - 外に出すリポジトリなので **rga で署名する**（`git commit -S`、`%G?` が `U`/`G` を確認）。
+  ただし squash merge された `main` の先端は GitHub 側の鍵で署名される（`E` で正常）。
 - メッセージは `<type>: <要約>`（feat / fix / test / docs / refactor）。本文に判断の理由を書く。
 - マシン固有の値（ホスト名・tailnet 名・IP・絶対パス・uid）を書かない。文書でも
   「このホストの」のような言い回しを避け、`$HOME` かプレースホルダにする。

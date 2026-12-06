@@ -9,7 +9,7 @@ description: >-
 
 # UI デザイン（Flutter）
 
-quagent の hub（Shirasagi ライト配色）と同じ系統。**白・ベージュ基調の清潔でフラットな画面**を
+紙面（paper）系のベースパレット。**白・ベージュ基調の清潔でフラットな画面**を
 既定とする。派手さではなく、余白・階層・読みやすさで品質を作る。
 
 この規約は「好み」ではなく実装上の制約。生成 AI が既定で出しがちな
@@ -21,16 +21,16 @@ quagent の hub（Shirasagi ライト配色）と同じ系統。**白・ベー�
 
 | 用途 | トークン | 値 |
 | --- | --- | --- |
-| 背景 | `AppColors.background` | `#F9F8F5` |
-| 面（ヘッダ・シート） | `AppColors.surface` | `#EFF5F5` |
+| 背景（紙） | `AppColors.background` | `#FFFFFF` |
+| 面（ヘッダ・シート） | `AppColors.surface` | `#FAF9F6` |
 | 強調したい帯 | `AppColors.surfaceWarm` | `#F3EFE7` |
 | ダイアログ・メニュー | `AppColors.paper` | `#FFFFFF` |
-| 罫線 1px | `AppColors.line` | `#B8CED2` |
-| 本文 | `AppColors.foreground` | `#243A58` |
-| 補助 | `AppColors.muted` | `#617386` |
-| アクセント（1 色だけ） | `AppColors.accent` | `#31547F` |
-| エラー | `AppColors.danger` | `#9D3E68` |
-| 成功 | `AppColors.ok` | `#28705D` |
+| 罫線 1px | `AppColors.line` | `#E2DCD1` |
+| 本文 | `AppColors.foreground` | `#1F1D1A` |
+| 補助 | `AppColors.muted` | `#5F5A52` |
+| アクセント（1 色だけ） | `AppColors.accent` | `#2F5D50`（深緑） |
+| エラー | `AppColors.danger` | `#A33A32` |
+| 成功 | `AppColors.ok` | `#2F6B45` |
 
 - 階層は**面の差と 1px の罫線**で作る。影・ぼかし・グラデーションで作らない。
 - アクセントは 1 色。`Accent` をリンク・主要ボタン・選択状態にだけ使う。
