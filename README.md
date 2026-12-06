@@ -10,6 +10,39 @@ Wi-Fi が戻るまで下書きを溜め、戻ったらまとめて知らせる M
 
 設計は [docs/design.md](docs/design.md) を参照。
 
+## 開発
+
+Flutter 3.50.2 / Dart 3.14.2。Android SDK（JDK 同梱）はこのホストの `~/android-sdk`。
+
+```sh
+export PATH=$HOME/flutter/bin:$PATH
+export ANDROID_HOME=$HOME/android-sdk JAVA_HOME=$HOME/android-sdk/jdk
+
+flutter pub get
+dart run build_runner build     # Drift の生成物を作り直す
+flutter analyze
+flutter test                    # ユニット・ウィジェットテスト
+flutter build apk --debug
+```
+
+### M0（雛形・MiAuth・アカウント一覧）の確認
+
+ホストでスタブ Misskey を立て、エミュレータ上の実アプリで通す。
+
+```sh
+python3 tool/stub_misskey.py --port 8000 &
+
+$ANDROID_HOME/emulator/emulator -avd stow_test -port 5558 \
+  -no-window -no-audio -gpu swiftshader_indirect -no-snapshot &
+
+flutter test integration_test/m0_test.dart -d emulator-5558
+```
+
+- AVD はリポジトリ内の `.avd/`（git 管理外）。`ANDROID_AVD_HOME=$PWD/.avd` で起動する。
+- アプリはデバッグビルドのときだけ、ループバックと `10.0.2.2` への平文 http を許す。
+  リリースビルドは https のみ。
+- 実機ではインスタンスのホスト名を入れて「MiAuth で承認」→ ブラウザで承認する。
+
 ## License
 
 MIT
