@@ -1,6 +1,11 @@
 name: fdroid
 
 on:
+  # release ワークフローは GITHUB_TOKEN で Release を作るため release: published では
+  # 連鎖しない。workflow_run で受ける。
+  workflow_run:
+    workflows: [release]
+    types: [completed]
   release:
     types: [published]
   workflow_dispatch:
@@ -14,6 +19,7 @@ concurrency:
 
 jobs:
   publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -31,11 +37,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p work/repo work/metadata
-          if [ "${{ github.event_name }}" = "release" ]; then
-            tag='${{ github.event.release.tag_name }}'
-          else
-            tag=$(gh release view --json tagName --jq .tagName)
-          fi
+          case "${{ github.event_name }}" in
+            workflow_run) tag='${{ github.event.workflow_run.head_branch }}' ;;
+            release) tag='${{ github.event.release.tag_name }}' ;;
+            *) tag=$(gh release view --json tagName --jq .tagName) ;;
+          esac
           echo "tag=$tag"
           gh release download "$tag" --pattern 'stow-stack-send.apk' --dir work/repo --clobber
 
