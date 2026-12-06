@@ -84,6 +84,14 @@ gh-pages/
   索引署名鍵は `~/.config/fdroid/` に置き、**commit しない**（無くすと利用者が追加し直しになる）。
 - README と配布ページに載せる指紋は、鍵を変えたら両方直す。
 
+### APK の署名鍵
+
+- アプリ署名鍵は `~/.config/stow-stack-send/release.jks`、パスワードは同ディレクトリの
+  `keystore.properties`（0600）。**どちらも commit しない。** 無くすと更新版を配れなくなる。
+- `android/app/build.gradle.kts` はそのファイルがあれば release をそれで署名し、
+  無ければ debug 署名にフォールバックする（CI の debug ビルドが通るように）。
+- 署名証明書 (SHA-256): `DF:CC:4D:A9:DF:83:22:2D:59:79:58:7E:66:38:1B:58:F4:59:C2:1B:D3:3B:78:38:1D:5D:9D:91:58:5C:73:6B`
+
 ## テストの方針
 
 - 入力が結果を変えることをテストで固定する（ドラフトの並び、アカウント切替、cascade 削除など）。
