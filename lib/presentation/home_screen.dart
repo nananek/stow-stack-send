@@ -4,6 +4,8 @@ import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/accounts_screen.dart';
 import 'package:stowstacksend/presentation/compose_screen.dart';
+import 'package:stowstacksend/presentation/settings_screen.dart';
+import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 
@@ -61,6 +63,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _openSettings() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(controller: widget.controller),
+      ),
+    );
+  }
+
   Future<void> _compose({DraftRow? draft}) async {
     if (widget.controller.current == null) {
       return;
@@ -84,13 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             for (final account in accounts)
               ListTile(
-                leading: CircleAvatar(
-                  child: Text(
-                    account.username.isEmpty
-                        ? '?'
-                        : account.username.substring(0, 1).toUpperCase(),
-                  ),
-                ),
+                leading: AccountAvatar(account: account),
                 title: Text('@${account.username}@${account.host}'),
                 trailing: account.id == current?.id
                     ? const Icon(Icons.check)
@@ -126,6 +130,10 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (current != null) ...[
+                AccountAvatar(account: current, radius: 14),
+                const SizedBox(width: AppSpace.s2),
+              ],
               // 長いハンドル（@user@sub.example）でもはみ出さないように。
               Flexible(
                 child: Text(
@@ -142,6 +150,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         actions: [
+          IconButton(
+            onPressed: _openSettings,
+            tooltip: '設定',
+            icon: const Icon(Icons.settings_outlined),
+          ),
           IconButton(
             onPressed: _openAccounts,
             tooltip: 'アカウント',

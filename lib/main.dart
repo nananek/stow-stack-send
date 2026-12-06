@@ -4,6 +4,7 @@ import 'package:stowstacksend/app.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
@@ -19,7 +20,9 @@ void main() {
     db: db,
     tokens: SecureTokenStore(),
     miAuth: miAuth,
+    allowInsecureLocal: kDebugMode,
   );
+  final settings = SettingsService(db);
   final drafts = DraftService(db: db);
   final sync = SyncOrchestrator(
     drafts: drafts,
@@ -31,7 +34,7 @@ void main() {
 
   runApp(
     StowStackSendApp(
-      home: HomeController(accounts, drafts, sync: sync),
+      home: HomeController(accounts, drafts, settings: settings, sync: sync),
       miAuth: miAuth,
     ),
   );

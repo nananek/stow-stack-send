@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
+import 'package:stowstacksend/presentation/account_edit_screen.dart';
 import 'package:stowstacksend/presentation/add_account_screen.dart';
+import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
 
 class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
@@ -37,6 +41,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
+      // 表示名とアイコンの更新は後回し（失敗しても一覧は出す）。
+      unawaited(_refreshProfiles());
       final accounts = await widget.service.accounts();
       if (!mounted) {
         return;
@@ -53,6 +59,41 @@ class _AccountsScreenState extends State<AccountsScreen> {
       if (mounted) {
         setState(() => _loading = false);
       }
+    }
+  }
+
+  Future<void> _refreshProfiles() async {
+    try {
+      if (await widget.service.refreshProfiles() && mounted) {
+        final accounts = await widget.service.accounts();
+        if (mounted) {
+          setState(() => _accounts = accounts);
+        }
+      }
+    } catch (_) {
+      // オフラインでは何もしない。
+    }
+  }
+
+  Future<void> _editAccount(AccountRow account) async {
+    final removed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => AccountEditScreen(
+          account: account,
+          service: widget.service,
+          miAuth: widget.miAuth,
+          authorizationLauncher: widget.authorizationLauncher,
+        ),
+      ),
+    );
+    if (removed == true) {
+      if (mounted) {
+        await _load();
+      }
+      return;
+    }
+    if (mounted) {
+      await _load();
     }
   }
 
@@ -146,7 +187,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
       itemBuilder: (context, index) {
         final account = _accounts[index];
         return ListTile(
-          leading: _Avatar(account: account),
+          leading: AccountAvatar(account: account),
           title: Text('@${account.username}@${account.host}'),
           subtitle: account.displayName == null
               ? null
@@ -157,11 +198,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
               if (account.isPrimary) const Icon(Icons.check),
               PopupMenuButton<String>(
                 onSelected: (value) {
-                  if (value == 'remove') {
+                  if (value == 'edit') {
+                    _editAccount(account);
+                  } else if (value == 'remove') {
                     _confirmRemove(account);
                   }
                 },
                 itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'edit', child: Text('編集')),
                   PopupMenuItem(value: 'remove', child: Text('削除')),
                 ],
               ),
@@ -170,19 +214,5 @@ class _AccountsScreenState extends State<AccountsScreen> {
         );
       },
     );
-  }
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.account});
-
-  final AccountRow account;
-
-  @override
-  Widget build(BuildContext context) {
-    final fallback = account.username.isEmpty
-        ? '?'
-        : account.username.substring(0, 1).toUpperCase();
-    return CircleAvatar(child: Text(fallback));
   }
 }

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:stowstacksend/infrastructure/misskey/api_uri.dart';
 import 'package:uuid/uuid.dart';
 
@@ -44,6 +45,20 @@ class MiAuthClient {
         'permission': scopes.join(','),
       },
     );
+  }
+
+  /// Custom Tabs で承認ページを開く。閉じられたら戻る（結果は [check] で拾う）。
+  ///
+  /// ブラウザが無い・承認せずに戻った場合も、ここでは投げない。
+  Future<void> openAuthorization(Uri url) async {
+    try {
+      await FlutterWebAuth2.authenticate(
+        url: url.toString(),
+        callbackUrlScheme: callbackScheme,
+      );
+    } catch (_) {
+      // ポーリング側で拾う。
+    }
   }
 
   /// 承認済みならトークン、まだなら null。

@@ -65,14 +65,28 @@ class Drafts extends Table {
   String get tableName => 'drafts';
 }
 
-@DriftDatabase(tables: [Accounts, Drafts])
+/// アプリの設定。行は 1 つだけ（id = 1）で、未保存なら既定値を使う。
+@DataClassName('SettingsRow')
+class AppSettings extends Table {
+  IntColumn get id => integer().withDefault(const Constant(1))();
+  TextColumn get defaultVisibility =>
+      text().withDefault(const Constant('public'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  String get tableName => 'settings';
+}
+
+@DriftDatabase(tables: [Accounts, Drafts, AppSettings])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'stow_stack_send'));
 
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -80,6 +94,9 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(drafts);
+      }
+      if (from < 3) {
+        await m.createTable(appSettings);
       }
     },
     beforeOpen: (details) async {
