@@ -19,8 +19,10 @@ import 'package:stowstacksend/app.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
+import 'package:stowstacksend/infrastructure/network/wifi_network_gate.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
 const _stubHost = '10.0.2.2:8000';
@@ -129,6 +131,65 @@ void main() {
     await db.close();
   });
 
+  testWidgets('Wi-Fi があるときの送信指示で notes/create が通り sent になる', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final tokens = SecureTokenStore();
+    const tokenRef = 'ref-m2-send';
+    await _seedAccount(db, 'm2', host: _stubHost, tokenRef: tokenRef);
+    await tokens.write(tokenRef, 'stub-token-1');
+
+    final accounts = AccountService(db: db, tokens: tokens);
+    final drafts = DraftService(db: db);
+    final draft = await drafts.create(accountId: 'm2', text: 'Wi-Fi で送る下書き');
+
+    // 実機の ConnectivityManager を見る。ウィジェットテストのフェイクではない。
+    final sync = SyncOrchestrator(
+      drafts: drafts,
+      accounts: accounts,
+      gate: WifiNetworkGate(),
+      tokens: tokens,
+      allowInsecureLocal: true,
+    );
+    final home = HomeController(accounts, drafts, sync: sync);
+
+    await tester.pumpWidget(
+      StowStackSendApp(
+        home: home,
+        miAuth: MiAuthClient(),
+        authorizationLauncher: (_) async {},
+      ),
+    );
+    await _pumpUntil(tester, () => !home.loading);
+    await _pumpUntil(
+      tester,
+      () => sync.wifiAvailable,
+      timeout: const Duration(seconds: 30),
+    );
+    expect(find.text('Wi-Fi で送る下書き'), findsOneWidget);
+
+    // 行のメニューから「送信」。
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('送信'));
+
+    await _pumpUntil(
+      tester,
+      () async => (await drafts.find(draft.id))?.state == 'sent',
+      timeout: const Duration(minutes: 2),
+    );
+
+    final row = (await drafts.find(draft.id))!;
+    expect(row.sentNoteId, startsWith('stub-note-'));
+    expect(row.sentAt, isNotNull);
+    await _pumpUntil(
+      tester,
+      () => find.textContaining('送信済み ・').evaluate().isNotEmpty,
+    );
+
+    await tokens.delete(tokenRef);
+    await db.close();
+  });
+
   test('下書きは実 DB に残る', () async {
     final db = AppDatabase();
     final stamp = DateTime.now().microsecondsSinceEpoch;
@@ -170,15 +231,20 @@ void main() {
   });
 }
 
-Future<void> _seedAccount(AppDatabase db, String id) => db
+Future<void> _seedAccount(
+  AppDatabase db,
+  String id, {
+  String host = 'misskey.example',
+  String tokenRef = '',
+}) => db
     .into(db.accounts)
     .insert(
       AccountsCompanion.insert(
         id: id,
-        host: 'misskey.example',
+        host: host,
         userId: 'u-$id',
         username: 'nana',
-        tokenRef: 'ref-$id',
+        tokenRef: tokenRef.isEmpty ? 'ref-$id' : tokenRef,
         addedAt: 1,
         isPrimary: const Value(true),
       ),

@@ -1,21 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 
 /// ホーム画面（選択中のアカウントの下書き一覧）の状態。
 class HomeController extends ChangeNotifier {
-  HomeController(this._accounts, this._drafts);
+  HomeController(this._accounts, this._drafts, {SyncOrchestrator? sync}) {
+    _sync = sync;
+    _sync?.addListener(_onSyncChanged);
+  }
 
   final AccountService _accounts;
   final DraftService _drafts;
+  late final SyncOrchestrator? _sync;
 
   List<AccountRow> _all = const [];
   AccountRow? _current;
   List<DraftRow> _draftsForCurrent = const [];
   bool _loading = true;
   String? _error;
+  bool _refreshing = false;
+  bool _refreshAgain = false;
 
   List<AccountRow> get accounts => _all;
   AccountRow? get current => _current;
@@ -23,8 +32,25 @@ class HomeController extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
+  /// 下書きの件数（バナー用）。
+  int get draftCount => _draftsForCurrent.length;
+
+  /// 送信待ちの件数（バナー用）。
+  int get queuedCount => _draftsForCurrent
+      .where((d) => d.state == DraftState.queued.wire)
+      .length;
+
+  bool get wifiAvailable => _sync?.wifiAvailable ?? false;
+
   AccountService get accountService => _accounts;
   DraftService get draftService => _drafts;
+  SyncOrchestrator? get sync => _sync;
+
+  /// 回線の監視を始める。送信途中で落ちた行の復旧もここで起きる。
+  Future<void> startSync() async {
+    await _sync?.start();
+    await refreshDrafts();
+  }
 
   Future<void> load() async {
     _loading = true;
@@ -50,10 +76,44 @@ class HomeController extends ChangeNotifier {
     }
   }
 
+  /// 一覧だけ引き直す。状態が変わるたびに呼ばれるので、 spinner は出さない。
+  Future<void> refreshDrafts() async {
+    final current = _current;
+    if (current == null) {
+      return;
+    }
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
+    try {
+      do {
+        _refreshAgain = false;
+        _draftsForCurrent = await _drafts.listFor(current.id);
+      } while (_refreshAgain);
+    } finally {
+      _refreshing = false;
+    }
+    notifyListeners();
+  }
+
+  void _onSyncChanged() {
+    unawaited(refreshDrafts());
+  }
+
   Future<void> selectAccount(String accountId) async {
     await _accounts.setPrimary(accountId);
     await load();
   }
+
+  /// 送信指示。Wi-Fi が無ければ `queued` のまま待つ（design §3.3）。
+  Future<void> sendDraft(String id) async {
+    await _sync?.enqueue(id);
+    await refreshDrafts();
+  }
+
+  Future<void> retryDraft(String id) => sendDraft(id);
 
   Future<DraftRow> saveDraft({
     String? id,
@@ -93,5 +153,11 @@ class HomeController extends ChangeNotifier {
   Future<void> deleteDraft(String id) async {
     await _drafts.delete(id);
     await load();
+  }
+
+  @override
+  void dispose() {
+    _sync?.removeListener(_onSyncChanged);
+    super.dispose();
   }
 }

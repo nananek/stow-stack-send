@@ -65,6 +65,39 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, user)
             return
 
+        if path == "/api/notes/create":
+            # 受け取った内容をそのまま createdNote にして返す。ID は呼ばれる
+            # たびに変える（アプリは sentNoteId に入った値だけを見る）。
+            self.server.note_count += 1
+            note_id = f"stub-note-{self.server.note_count}"
+            text = request.get("text", "")
+            if not isinstance(text, str) or not text.strip():
+                self._json(
+                    400,
+                    {
+                        "error": {
+                            "code": "NO_TEXT",
+                            "message": "text is required",
+                        }
+                    },
+                )
+                return
+            self._json(
+                200,
+                {
+                    "createdNote": {
+                        "id": note_id,
+                        "text": text,
+                        "cw": request.get("cw"),
+                        "visibility": request.get("visibility", "public"),
+                        "localOnly": request.get("localOnly", False),
+                        "replyId": request.get("replyId"),
+                        "renoteId": request.get("renoteId"),
+                    }
+                },
+            )
+            return
+
         self._json(404, {"error": {"code": "NO_SUCH_ENDPOINT", "message": path}})
 
     def log_message(self, format, *args):
@@ -73,6 +106,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class StubServer(ThreadingHTTPServer):
     check_count = 0
+    note_count = 0
 
 
 def main():

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
+import 'package:stowstacksend/presentation/theme.dart';
 
 class ComposeScreen extends StatefulWidget {
   const ComposeScreen({super.key, required this.controller, this.draft});
@@ -148,6 +149,12 @@ class _ComposeScreenState extends State<ComposeScreen> {
             title: const Text('ローカル限定'),
             value: _localOnly,
             onChanged: (value) => setState(() => _localOnly = value),
+          ),
+          const SizedBox(height: AppSpace.s4),
+          // design §3.5: notes/create に冪等キーがないので at-least-once。
+          Text(
+            'Wi-Fi 接続時に送信。応答が途切れると、ごく稀に重複投稿になります。',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),

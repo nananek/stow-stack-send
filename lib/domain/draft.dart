@@ -15,13 +15,17 @@ enum DraftVisibility {
   );
 }
 
-/// design §3.2 の状態。M1 で作るのは [local] だけ。
+/// design §3.2 の状態。
+///
+/// [blocked] は design §3.5 の「認証エラーでアカウントのキューを止める」用。
+/// 同じアカウントの他の下書きも送らずに待たせる。
 enum DraftState {
   local('local', '未送信'),
   queued('queued', '送信待ち'),
   sending('sending', '送信中'),
   sent('sent', '送信済み'),
-  failed('failed', '失敗');
+  failed('failed', '失敗'),
+  blocked('blocked', '要再認証');
 
   const DraftState(this.wire, this.label);
 

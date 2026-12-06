@@ -47,6 +47,17 @@ bool _isLoopback(String host) =>
     host == '::1' ||
     host == '10.0.2.2';
 
+/// DB に保存した `host:port` から、API を叩くベース URI に戻す。
+///
+/// アカウント表は scheme を持たない（平文 http は開発時だけの逃げ道なので、
+/// 保存する値に混ぜない）。既定は https。`allowInsecureLocal` のときだけ、
+/// ループバックとエミュレータのホストに限って http に戻す。
+Uri instanceBaseUri(String authority, {bool allowInsecureLocal = false}) {
+  final insecure =
+      allowInsecureLocal && _isLoopback(authority.split(':').first);
+  return Uri.parse('${insecure ? 'http' : 'https'}://$authority');
+}
+
 /// 表示用の `host:port`。既定ポートは付けない。
 String instanceAuthority(Uri base) {
   final defaultPort = base.scheme == 'https' ? 443 : 80;

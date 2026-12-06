@@ -33,6 +33,10 @@ class AccountService {
     db.accounts,
   )..orderBy([(t) => OrderingTerm(expression: t.addedAt)])).get();
 
+  Future<AccountRow?> find(String id) => (db.select(
+    db.accounts,
+  )..where((t) => t.id.equals(id))).getSingleOrNull();
+
   /// MiAuth の承認を確認し、トークンで `i` を叩いてアカウントを保存する。
   ///
   /// まだ承認されていなければ [MiAuthPendingException]。
