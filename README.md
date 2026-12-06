@@ -12,11 +12,12 @@ Wi-Fi が戻るまで下書きを溜め、戻ったらまとめて知らせる M
 
 ## 開発
 
-Flutter 3.50.2 / Dart 3.14.2。Android SDK（JDK 同梱）はこのホストの `~/android-sdk`。
+Flutter 3.50.2 / Dart 3.14.2 で動く。Android SDK（JDK 同梱）と Flutter SDK の場所は環境ごとに違うので、置き場所に合わせて次を通す。
 
 ```sh
-export PATH=$HOME/flutter/bin:$PATH
-export ANDROID_HOME=$HOME/android-sdk JAVA_HOME=$HOME/android-sdk/jdk
+export PATH="$HOME/flutter/bin:$PATH"
+export ANDROID_HOME="$HOME/android-sdk"
+export JAVA_HOME="$ANDROID_HOME/jdk"
 
 flutter pub get
 dart run build_runner build     # Drift の生成物を作り直す
