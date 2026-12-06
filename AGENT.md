@@ -80,7 +80,8 @@ gh-pages/
 
 - GitHub Pages の source は `gh-pages` ブランチ（workflow 配信にしない）。
 - F-Droid のメタデータは `fdroid/metadata/<packageId>.yml`。
-- 版を出すのは **tag を push するだけ**（`v0.1.1` など）。`release.yml` が署名済み APK を作って
+- 版番号はしばらく `0.1.x` のまま。上げるときは `version: 0.1.N+K`（K は versionCode、前回+1）。
+- 版を出すのは **tag を push するだけ**（`v0.1.2` など）。`release.yml` が署名済み APK を作って
   Release に添付し、`fdroid.yml` が索引を作り直して gh-pages に push する。
 - 鍵は **GitHub Actions の secrets** が正: `APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
   `APP_KEY_PASSWORD` / `FDROID_KEYSTORE_B64` / `FDROID_CONFIG_YML`。
@@ -112,14 +113,20 @@ gh-pages/
   `main` にはブランチ保護が掛かっていて、`analyze-and-test` が通らないと merge できない。
 - ブランチ名は `<type>/<topic>`（`feat/paper-theme`、`fix/miauth-timeout` など）。
 - merge は squash。タイトルは `<type>: <要約>` にして、本文に判断の理由を残す。
-- CI は `.github/workflows/ci.yml`。`flutter analyze` → `flutter test` →
-  生成物（`*.g.dart`）の差分チェック → debug APK のビルド。
+- CI は `.github/workflows/ci.yml`。`analyze-and-test`（analyze → test → `*.g.dart` の差分チェック）、
+  `e2e`（`tool/misskey-e2e` で実 Misskey を立て、`test/real_misskey_test.dart` を流す）、
+  `build-apk`（debug APK）。3 つとも main の必須チェック。
   `build_runner` を回して差分が出たら、生成物を commit し忘れている。
+- バージョン番号だけの PR（`pubspec.yaml` の `version:`）は CI を待たずに merge してよい。
+  保護の必須チェックを一時的に外し、merge したら戻す。
 
 ## コミット
 
 - 外に出すリポジトリなので **rga で署名する**（`git commit -S`、`%G?` が `U`/`G` を確認）。
   ただし squash merge された `main` の先端は GitHub 側の鍵で署名される（`E` で正常）。
+- まとめて実装するときは、まず署名なしで PR を出して CI を通し、緑になったら
+  `git commit --amend -S` して force-push してよい（CI がもう一度回る）。
+  署名鍵が手元に無い時間帯は、無署名のまま squash merge して main 側の署名に任せる。
 - メッセージは `<type>: <要約>`（feat / fix / test / docs / refactor）。本文に判断の理由を書く。
 - マシン固有の値（ホスト名・tailnet 名・IP・絶対パス・uid）を書かない。文書でも
   「このホストの」のような言い回しを避け、`$HOME` かプレースホルダにする。
