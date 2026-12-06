@@ -13,7 +13,7 @@
 | applicationId | `work.chromoly.stowstacksend` |
 | GitHub リポジトリ | `nananek/stow-stack-send` |
 | ドメイン | `chromoly.work` |
-| F-Droid リポジトリ | `nananek/fdroid-repo`（M8 で作成） |
+| F-Droid リポジトリ | 同一リポジトリの `gh-pages`（`fdroid/repo`） |
 | ライセンス | MIT（`misskey_dart` も MIT） |
 | 対象端末 | Pixel 10a（Android） |
 | iOS | 永久にスコープ外 |
@@ -665,34 +665,40 @@ ConnectivityManager.registerDefaultNetworkCallback
 ### 12.1 構成
 
 ```text
-stow-stack-send/            # アプリ本体（署名済み APK を Release に置く）
+stow-stack-send/            # アプリ本体。配布物もこのリポジトリの中で完結させる
 ├─ docs/
-│   └─ qr.png
-└─ ...
-
-fdroid-repo/                # F-Droid リポジトリ専用（GitHub Pages）
+│   ├─ design.md
+│   └─ fdroid-qr.png        # README に置く追加用 QR
 ├─ fdroid/
-│   ├─ config.yml
-│   ├─ keystore.p12         # リポジトリ署名鍵。secret 管理
-│   ├─ metadata/
-│   │   └─ work.chromoly.stowstacksend.yml
-│   └─ repo/                # fdroid update の出力
-└─ .github/workflows/update.yml
+│   └─ metadata/
+│       └─ work.chromoly.stowstacksend.yml
+├─ .github/workflows/
+│   ├─ ci.yml              # analyze / test / 実 Misskey 相手の E2E / APK ビルド
+│   ├─ release.yml         # tag v* → 署名済み APK を Release に添付
+│   └─ fdroid.yml          # Release 完了 → 索引を作り直して gh-pages へ
+└─ gh-pages ブランチ
+    ├─ index.html          # 配布ページ
+    ├─ qr.png              # 上の fdroid-qr.png と同じ絵
+    └─ fdroid/repo/        # 署名済み索引と APK（repo_url のパスと一致させる）
 ```
 
-- `apps.yaml` は標準の `fdroid update` は読まない。メタデータは `metadata/<package.id>.yml`。
-- `keystore.p12` はリポジトリのインデックス署名鍵。APK の署名鍵とは別。
-- `config.yml` には `repo_url`、`repo_name`、`repo_description`、`repo_icon`、`keystore`、`keystorepass`、`keyalias`、`keypass`、`keydname` を設定する。
+- 別リポジトリ（`fdroid-repo` など）は作らない。Pages の配信元は `gh-pages` ブランチ。
+- メタデータは `fdroid/metadata/<package.id>.yml`。`fdroid update` はカレントの
+  `config.yml` を読むので、CI では作業ディレクトリに鍵と一緒に置いてから実行する。
+- 署名鍵は **Actions の secrets**（`APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
+  `APP_KEY_PASSWORD` / `FDROID_KEYSTORE_B64` / `FDROID_CONFIG_YML`）。リポジトリに置かない。
+  手元の `~/.config/...` はローカルビルド用の控えで、Actions の外にもバックアップする。
 
 ```yaml
-repo_url: https://nananek.github.io/fdroid-repo/fdroid/repo
+repo_url: https://nananek.github.io/stow-stack-send/fdroid/repo
 archive_older: 0
 ```
 
 - GitHub Pages のプロジェクトサイトとして配信する。DNS 設定は不要。
 - 将来 `f-droid.chromoly.work` に移す場合は、CNAME と `repo_url` の 1 行を変える。
 - `versionName` と `versionCode` の両方を更新する。F-Droid の更新判定は versionCode。
-- APK は GitHub Releases の署名済み APK をそのまま使う。fdroid-repo 側で再ビルドしない。
+- APK は GitHub Releases の署名済み APK をそのまま使う。CI で再ビルドしない（tag で作ったものを
+  そのまま索引に入れる）。
 
 ### 12.2 README
 
@@ -714,11 +720,15 @@ Scan with F-Droid, or add manually:
 
 ### 12.3 CI
 
-- `qrencode` だけでなく、`fdroidserver` と `apksigner` を入れる。
-- `fdroid update` は APK の署名検証とインデックス署名を行う。
+- `ci.yml`: `flutter analyze` / `flutter test` / 生成物の差分 / 実 Misskey を立てての E2E /
+  debug APK のビルド。E2E は `tool/misskey-e2e/` の compose でインスタンスを立て、
+  `test/real_misskey_test.dart` を流す（MiAuth・`i`・`notes/create`）。
+- `release.yml`（tag `v*`）: secrets のアプリ署名鍵で APK を作り、Release に添付する。
+- `fdroid.yml`（release 完了 / 手動）: secrets の索引鍵で `fdroid update` し、`gh-pages` の
+  `fdroid/repo` を差し替える。`release: published` は GITHUB_TOKEN で作った Release では
+  発火しないので `workflow_run` で受ける。
 - アプリ署名鍵とリポジトリ署名鍵は別 secret。両方バックアップする。
-- `versionCode` が前回より増えていることを CI で確認する。
-- APK はアプリ repo の Release から取得する。
+- `versionCode` が前回より増えていることを確認する（tag を打つ前に pubspec の `+N` を上げる）。
 
 ## 13. マイルストーン
 
