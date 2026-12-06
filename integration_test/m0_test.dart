@@ -125,6 +125,29 @@ void main() {
     expect(rows.single.id, 'persisted');
   });
 
+  test('drift_flutter の実 DB を端末上で開ける', () async {
+    final db = AppDatabase();
+    final id = 'm0-probe-${DateTime.now().microsecondsSinceEpoch}';
+    await db
+        .into(db.accounts)
+        .insert(
+          AccountsCompanion.insert(
+            id: id,
+            host: 'probe.example',
+            userId: 'probe',
+            username: 'probe',
+            tokenRef: 'probe',
+            addedAt: 0,
+          ),
+        );
+    final row = await (db.select(
+      db.accounts,
+    )..where((t) => t.id.equals(id))).getSingle();
+    expect(row.host, 'probe.example');
+    await (db.delete(db.accounts)..where((t) => t.id.equals(id))).go();
+    await db.close();
+  });
+
   test('Keystore 裏の secure storage に読み書きできる', () async {
     const storage = FlutterSecureStorage();
     const key = 'm0_probe';
