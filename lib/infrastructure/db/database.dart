@@ -247,6 +247,23 @@ class SeenNotes extends Table {
   String get tableName => 'seen_notes';
 }
 
+/// インスタンスのカスタム絵文字（リアクションの表示用）。TTL は 24 時間。
+///
+/// `:name:` のリアクションを画像で出すために使う。オフラインでも前回の一覧を使う。
+@DataClassName('CustomEmojiRow')
+class CustomEmojis extends Table {
+  TextColumn get host => text()();
+  TextColumn get name => text()();
+  TextColumn get url => text()();
+  IntColumn get cachedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {host, name};
+
+  @override
+  String get tableName => 'custom_emojis';
+}
+
 @DriftDatabase(
   tables: [
     Accounts,
@@ -257,6 +274,7 @@ class SeenNotes extends Table {
     NoteNotifications,
     NoteProbeStates,
     SeenNotes,
+    CustomEmojis,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -265,7 +283,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -313,6 +331,10 @@ class AppDatabase extends _$AppDatabase {
         // 後追いプローブの実行印と、拾ったノートの重複排除（design §9.5 / §9.8）。
         await m.createTable(noteProbeStates);
         await m.createTable(seenNotes);
+      }
+      if (from < 7) {
+        // カスタム絵文字のキャッシュ（リアクションの表示用）。
+        await m.createTable(customEmojis);
       }
     },
     beforeOpen: (details) async {

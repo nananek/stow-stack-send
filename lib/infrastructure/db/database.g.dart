@@ -4515,6 +4515,315 @@ class SeenNotesCompanion extends UpdateCompanion<SeenNoteRow> {
   }
 }
 
+class $CustomEmojisTable extends CustomEmojis
+    with TableInfo<$CustomEmojisTable, CustomEmojiRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomEmojisTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  @override
+  late final GeneratedColumn<String> host = GeneratedColumn<String>(
+    'host',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _urlMeta = const VerificationMeta('url');
+  @override
+  late final GeneratedColumn<String> url = GeneratedColumn<String>(
+    'url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cachedAtMeta = const VerificationMeta(
+    'cachedAt',
+  );
+  @override
+  late final GeneratedColumn<int> cachedAt = GeneratedColumn<int>(
+    'cached_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [host, name, url, cachedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_emojis';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomEmojiRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('host')) {
+      context.handle(
+        _hostMeta,
+        host.isAcceptableOrUnknown(data['host']!, _hostMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_hostMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('url')) {
+      context.handle(
+        _urlMeta,
+        url.isAcceptableOrUnknown(data['url']!, _urlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_urlMeta);
+    }
+    if (data.containsKey('cached_at')) {
+      context.handle(
+        _cachedAtMeta,
+        cachedAt.isAcceptableOrUnknown(data['cached_at']!, _cachedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cachedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {host, name};
+  @override
+  CustomEmojiRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomEmojiRow(
+      host: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}host'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      url: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}url'],
+      )!,
+      cachedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cached_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomEmojisTable createAlias(String alias) {
+    return $CustomEmojisTable(attachedDatabase, alias);
+  }
+}
+
+class CustomEmojiRow extends DataClass implements Insertable<CustomEmojiRow> {
+  final String host;
+  final String name;
+  final String url;
+  final int cachedAt;
+  const CustomEmojiRow({
+    required this.host,
+    required this.name,
+    required this.url,
+    required this.cachedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['host'] = Variable<String>(host);
+    map['name'] = Variable<String>(name);
+    map['url'] = Variable<String>(url);
+    map['cached_at'] = Variable<int>(cachedAt);
+    return map;
+  }
+
+  CustomEmojisCompanion toCompanion(bool nullToAbsent) {
+    return CustomEmojisCompanion(
+      host: Value(host),
+      name: Value(name),
+      url: Value(url),
+      cachedAt: Value(cachedAt),
+    );
+  }
+
+  factory CustomEmojiRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomEmojiRow(
+      host: serializer.fromJson<String>(json['host']),
+      name: serializer.fromJson<String>(json['name']),
+      url: serializer.fromJson<String>(json['url']),
+      cachedAt: serializer.fromJson<int>(json['cachedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'host': serializer.toJson<String>(host),
+      'name': serializer.toJson<String>(name),
+      'url': serializer.toJson<String>(url),
+      'cachedAt': serializer.toJson<int>(cachedAt),
+    };
+  }
+
+  CustomEmojiRow copyWith({
+    String? host,
+    String? name,
+    String? url,
+    int? cachedAt,
+  }) => CustomEmojiRow(
+    host: host ?? this.host,
+    name: name ?? this.name,
+    url: url ?? this.url,
+    cachedAt: cachedAt ?? this.cachedAt,
+  );
+  CustomEmojiRow copyWithCompanion(CustomEmojisCompanion data) {
+    return CustomEmojiRow(
+      host: data.host.present ? data.host.value : this.host,
+      name: data.name.present ? data.name.value : this.name,
+      url: data.url.present ? data.url.value : this.url,
+      cachedAt: data.cachedAt.present ? data.cachedAt.value : this.cachedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomEmojiRow(')
+          ..write('host: $host, ')
+          ..write('name: $name, ')
+          ..write('url: $url, ')
+          ..write('cachedAt: $cachedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(host, name, url, cachedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomEmojiRow &&
+          other.host == this.host &&
+          other.name == this.name &&
+          other.url == this.url &&
+          other.cachedAt == this.cachedAt);
+}
+
+class CustomEmojisCompanion extends UpdateCompanion<CustomEmojiRow> {
+  final Value<String> host;
+  final Value<String> name;
+  final Value<String> url;
+  final Value<int> cachedAt;
+  final Value<int> rowid;
+  const CustomEmojisCompanion({
+    this.host = const Value.absent(),
+    this.name = const Value.absent(),
+    this.url = const Value.absent(),
+    this.cachedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomEmojisCompanion.insert({
+    required String host,
+    required String name,
+    required String url,
+    required int cachedAt,
+    this.rowid = const Value.absent(),
+  }) : host = Value(host),
+       name = Value(name),
+       url = Value(url),
+       cachedAt = Value(cachedAt);
+  static Insertable<CustomEmojiRow> custom({
+    Expression<String>? host,
+    Expression<String>? name,
+    Expression<String>? url,
+    Expression<int>? cachedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (host != null) 'host': host,
+      if (name != null) 'name': name,
+      if (url != null) 'url': url,
+      if (cachedAt != null) 'cached_at': cachedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomEmojisCompanion copyWith({
+    Value<String>? host,
+    Value<String>? name,
+    Value<String>? url,
+    Value<int>? cachedAt,
+    Value<int>? rowid,
+  }) {
+    return CustomEmojisCompanion(
+      host: host ?? this.host,
+      name: name ?? this.name,
+      url: url ?? this.url,
+      cachedAt: cachedAt ?? this.cachedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (host.present) {
+      map['host'] = Variable<String>(host.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (url.present) {
+      map['url'] = Variable<String>(url.value);
+    }
+    if (cachedAt.present) {
+      map['cached_at'] = Variable<int>(cachedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomEmojisCompanion(')
+          ..write('host: $host, ')
+          ..write('name: $name, ')
+          ..write('url: $url, ')
+          ..write('cachedAt: $cachedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4529,6 +4838,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $SeenNotesTable seenNotes = $SeenNotesTable(this);
+  late final $CustomEmojisTable customEmojis = $CustomEmojisTable(this);
   late final Index draftsByAccount = Index(
     'drafts_by_account',
     'CREATE INDEX drafts_by_account ON drafts (account_id, updated_at)',
@@ -4558,6 +4868,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     noteNotifications,
     noteProbeStates,
     seenNotes,
+    customEmojis,
     draftsByAccount,
     notificationsUnique,
     notificationsByNote,
@@ -8106,6 +8417,196 @@ typedef $$SeenNotesTableProcessedTableManager =
       SeenNoteRow,
       PrefetchHooks Function({bool accountId})
     >;
+typedef $$CustomEmojisTableCreateCompanionBuilder =
+    CustomEmojisCompanion Function({
+      required String host,
+      required String name,
+      required String url,
+      required int cachedAt,
+      Value<int> rowid,
+    });
+typedef $$CustomEmojisTableUpdateCompanionBuilder =
+    CustomEmojisCompanion Function({
+      Value<String> host,
+      Value<String> name,
+      Value<String> url,
+      Value<int> cachedAt,
+      Value<int> rowid,
+    });
+
+class $$CustomEmojisTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomEmojisTable> {
+  $$CustomEmojisTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get url => $composableBuilder(
+    column: $table.url,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomEmojisTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomEmojisTable> {
+  $$CustomEmojisTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get host => $composableBuilder(
+    column: $table.host,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get url => $composableBuilder(
+    column: $table.url,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomEmojisTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomEmojisTable> {
+  $$CustomEmojisTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get host =>
+      $composableBuilder(column: $table.host, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get url =>
+      $composableBuilder(column: $table.url, builder: (column) => column);
+
+  GeneratedColumn<int> get cachedAt =>
+      $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+}
+
+class $$CustomEmojisTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomEmojisTable,
+          CustomEmojiRow,
+          $$CustomEmojisTableFilterComposer,
+          $$CustomEmojisTableOrderingComposer,
+          $$CustomEmojisTableAnnotationComposer,
+          $$CustomEmojisTableCreateCompanionBuilder,
+          $$CustomEmojisTableUpdateCompanionBuilder,
+          (
+            CustomEmojiRow,
+            BaseReferences<_$AppDatabase, $CustomEmojisTable, CustomEmojiRow>,
+          ),
+          CustomEmojiRow,
+          PrefetchHooks Function()
+        > {
+  $$CustomEmojisTableTableManager(_$AppDatabase db, $CustomEmojisTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomEmojisTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomEmojisTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomEmojisTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> host = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> url = const Value.absent(),
+                Value<int> cachedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomEmojisCompanion(
+                host: host,
+                name: name,
+                url: url,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String host,
+                required String name,
+                required String url,
+                required int cachedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CustomEmojisCompanion.insert(
+                host: host,
+                name: name,
+                url: url,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomEmojisTable, CustomEmojiRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CustomEmojisTable,
+                    CustomEmojiRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomEmojisTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomEmojisTable,
+      CustomEmojiRow,
+      $$CustomEmojisTableFilterComposer,
+      $$CustomEmojisTableOrderingComposer,
+      $$CustomEmojisTableAnnotationComposer,
+      $$CustomEmojisTableCreateCompanionBuilder,
+      $$CustomEmojisTableUpdateCompanionBuilder,
+      (
+        CustomEmojiRow,
+        BaseReferences<_$AppDatabase, $CustomEmojisTable, CustomEmojiRow>,
+      ),
+      CustomEmojiRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8126,4 +8627,6 @@ class $AppDatabaseManager {
       $$NoteProbeStatesTableTableManager(_db, _db.noteProbeStates);
   $$SeenNotesTableTableManager get seenNotes =>
       $$SeenNotesTableTableManager(_db, _db.seenNotes);
+  $$CustomEmojisTableTableManager get customEmojis =>
+      $$CustomEmojisTableTableManager(_db, _db.customEmojis);
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show OrderingMode, OrderingTerm;
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/note_probe.dart';
+import 'package:stowstacksend/application/emoji_cache.dart';
 import 'package:stowstacksend/application/notification_inbox.dart';
 import 'package:stowstacksend/application/relation_cache.dart';
 import 'package:stowstacksend/application/settings_service.dart';
@@ -20,6 +21,7 @@ class NotificationScreenDeps {
     this.settings,
     this.relations,
     this.followUps,
+    this.emojis,
     this.now,
   });
 
@@ -27,6 +29,7 @@ class NotificationScreenDeps {
   final SettingsService? settings;
   final RelationCache? relations;
   final NoteFollowUpSource? followUps;
+  final EmojiCache? emojis;
   final DateTime Function()? now;
 }
 

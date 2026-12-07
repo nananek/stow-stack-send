@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/app.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/background_worker.dart';
+import 'package:stowstacksend/application/emoji_cache.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/application/note_probe.dart';
@@ -87,6 +88,7 @@ Future<void> main() async {
     settings: settings,
     relations: relationCache,
     followUps: noteProbe,
+    emojis: EmojiCache(db: db, allowInsecureLocal: kDebugMode),
   );
   try {
     await notifier.initialize(

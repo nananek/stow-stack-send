@@ -103,7 +103,7 @@ void main() {
 
     final accounts = await (db.select(db.accounts)).get();
 
-    expect(db.schemaVersion, 6);
+    expect(db.schemaVersion, 7);
     expect(accounts, hasLength(1));
     expect(accounts.single.id, 'a1');
     expect(accounts.single.username, 'user1');
@@ -113,6 +113,18 @@ void main() {
     expect(accounts.single.lastPostedAt, null);
     expect(accounts.single.cooldownUntil, null);
     expect(await (db.select(db.noteNotifications)).get(), isEmpty);
+    // v7 で足したカスタム絵文字のキャッシュ。移行後も読み書きできる。
+    await db
+        .into(db.customEmojis)
+        .insert(
+          CustomEmojisCompanion.insert(
+            host: 'example.test',
+            name: 'blobcat',
+            url: 'https://example.test/blobcat.png',
+            cachedAt: 1,
+          ),
+        );
+    expect(await (db.select(db.customEmojis)).get(), hasLength(1));
     // v6 で足したプローブの表も空で作られる。
     expect(await (db.select(db.noteProbeStates)).get(), isEmpty);
     expect(await (db.select(db.seenNotes)).get(), isEmpty);

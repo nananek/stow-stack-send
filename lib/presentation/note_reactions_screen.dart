@@ -7,6 +7,7 @@ import 'package:stowstacksend/domain/relation.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/notifications_screen.dart';
 import 'package:stowstacksend/presentation/theme.dart';
+import 'package:stowstacksend/presentation/widgets/reaction_emoji.dart';
 
 /// 1 つの自分のノートへの反応をまとめて見る画面（design §6.5）。
 ///
@@ -49,6 +50,7 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
   List<NotificationRow>? _rows;
   List<NotificationRow> _interactions = const [];
   List<_ReactionItem> _reactions = const [];
+  Map<String, String> _emojiUrls = const {};
   int _hiddenCount = 0;
   String? _myNoteText;
   String? _myNoteContentWarning;
@@ -58,6 +60,18 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
   void initState() {
     super.initState();
     _load();
+    _loadEmojis();
+  }
+
+  Future<void> _loadEmojis() async {
+    final cache = widget.deps.emojis;
+    if (cache == null) {
+      return;
+    }
+    final urls = await cache.resolve(widget.account.host);
+    if (mounted) {
+      setState(() => _emojiUrls = urls);
+    }
   }
 
   Future<void> _load() async {
@@ -185,7 +199,8 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
         for (final row in _interactions) _InteractionTile(row: row, now: now),
         if (_reactions.isNotEmpty || _hiddenCount > 0)
           const _SectionHeader('リアクション'),
-        for (final item in _reactions) _ReactionTile(item: item, now: now),
+        for (final item in _reactions)
+          _ReactionTile(item: item, emojiUrls: _emojiUrls, now: now),
         if (_hiddenCount > 0)
           Padding(
             padding: const EdgeInsets.symmetric(
@@ -318,9 +333,14 @@ class _InteractionTile extends StatelessWidget {
 
 /// リアクションの 1 件。絵文字と時刻、後追いが取れていれば追記。
 class _ReactionTile extends StatelessWidget {
-  const _ReactionTile({required this.item, this.now});
+  const _ReactionTile({
+    required this.item,
+    this.emojiUrls = const <String, String>{},
+    this.now,
+  });
 
   final _ReactionItem item;
+  final Map<String, String> emojiUrls;
   final DateTime? now;
 
   @override
@@ -328,12 +348,11 @@ class _ReactionTile extends StatelessWidget {
     final theme = Theme.of(context);
     final row = item.row;
     final handle = notificationHandle(row) ?? '@?';
-    final emoji = row.reaction ?? '♥';
     final label = item.relationLabel;
-    final line = StringBuffer('$emoji ・ ')
+    final tail = StringBuffer(' ・ ')
       ..write(formatRelativeTime(row.createdAt, now: now));
     if (label != null) {
-      line.write(' ・ $label');
+      tail.write(' ・ $label');
     }
     final followUp = _followUpLine();
     return ListTile(
@@ -341,7 +360,12 @@ class _ReactionTile extends StatelessWidget {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(line.toString()),
+          Row(
+            children: [
+              ReactionEmoji(reaction: row.reaction, urls: emojiUrls),
+              Flexible(child: Text(tail.toString())),
+            ],
+          ),
           if (followUp != null)
             Text(
               followUp,
