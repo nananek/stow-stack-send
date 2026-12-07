@@ -53,6 +53,23 @@ class ReactionVisibility {
   final ReactionHiddenReason? hiddenReason;
 }
 
+/// 通知に添える関係の短いラベル（design §6.5）。分からなければ null。
+String? relationLabel(RelationSnapshot? relation) {
+  if (relation == null) {
+    return null;
+  }
+  if (relation.isMutual) {
+    return '相互フォロー';
+  }
+  if (relation.isFollowing) {
+    return 'フォロー中';
+  }
+  if (relation.isFollowed) {
+    return 'フォロワー';
+  }
+  return null;
+}
+
 /// 通知の型に表示ポリシーを適用するか（design §6.3）。
 bool policyAppliesTo(String notificationType) => notificationType == 'reaction';
 

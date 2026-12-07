@@ -5,6 +5,7 @@ import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/accounts_screen.dart';
 import 'package:stowstacksend/presentation/compose_screen.dart';
+import 'package:stowstacksend/presentation/notifications_screen.dart';
 import 'package:stowstacksend/presentation/settings_screen.dart';
 import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
@@ -16,11 +17,15 @@ class HomeScreen extends StatefulWidget {
     required this.controller,
     required this.miAuth,
     this.authorizationLauncher,
+    this.notificationDeps,
   });
 
   final HomeController controller;
   final MiAuthClient miAuth;
   final Future<void> Function(Uri url)? authorizationLauncher;
+
+  /// 通知一覧・詳細の依存。未指定なら DB だけを渡す（設定・関係は既定）。
+  final NotificationScreenDeps? notificationDeps;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -70,6 +75,21 @@ class _HomeScreenState extends State<HomeScreen> {
         builder: (_) => SettingsScreen(controller: widget.controller),
       ),
     );
+  }
+
+  NotificationScreenDeps get _notificationDeps =>
+      widget.notificationDeps ??
+      NotificationScreenDeps(db: widget.controller.accountService.db);
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationsScreen(deps: _notificationDeps),
+      ),
+    );
+    if (mounted) {
+      await widget.controller.refreshNotificationBadge();
+    }
   }
 
   Future<void> _compose({DraftRow? draft}) async {
@@ -142,10 +162,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: AccountAvatar(account: current, radius: 16),
               ),
         title: current == null
-            ? Text(
-                'ここを押してログイン…',
-                style: TextStyle(color: AppColors.muted),
-              )
+            ? Text('ここを押してログイン…', style: TextStyle(color: AppColors.muted))
             : InkWell(
                 onTap: _switchAccount,
                 child: Row(
@@ -165,6 +182,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
         actions: [
+          IconButton(
+            onPressed: _openNotifications,
+            tooltip: '通知',
+            icon: _NotificationBell(count: controller.unreadNotificationCount),
+          ),
           IconButton(
             onPressed: _openSettings,
             tooltip: '設定',
@@ -282,7 +304,8 @@ String? draftDetailLine(
         return 'Wi-Fi 待ち';
       }
       final next = draft.nextAttemptAt;
-      if (next != null && next > (now ?? DateTime.now()).millisecondsSinceEpoch) {
+      if (next != null &&
+          next > (now ?? DateTime.now()).millisecondsSinceEpoch) {
         return '${formatDraftTime(next)} に再試行';
       }
       return null;
@@ -358,6 +381,24 @@ class _DraftRow extends StatelessWidget {
   }
 }
 
+/// 未提示の件数を出すベル（design §6.1）。0 のときはバッジを出さない。
+class _NotificationBell extends StatelessWidget {
+  const _NotificationBell({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Badge(
+      isLabelVisible: count > 0,
+      backgroundColor: AppColors.accent,
+      textColor: AppColors.onAccent,
+      label: Text(count > 99 ? '99+' : '$count'),
+      child: const Icon(Icons.notifications_none),
+    );
+  }
+}
+
 /// 画面下に常設する件数のバナー（design §11.2）。
 ///
 /// リアクションの件数は M7 で足す。いまは下書きだけ。
@@ -387,9 +428,8 @@ class DraftCountBanner extends StatelessWidget {
         top: false,
         child: Text(
           '下書き $total 件（送信待ち $queued）',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppColors.foreground,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: AppColors.foreground),
         ),
       ),
     );
