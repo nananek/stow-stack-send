@@ -4,6 +4,8 @@ import 'package:drift/drift.dart' show Value;
 import 'package:stowstacksend/domain/network_gate.dart';
 import 'package:stowstacksend/domain/relation.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
+import 'package:stowstacksend/infrastructure/media/image_compressor.dart';
+import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/notification_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/relation_api.dart';
@@ -58,6 +60,11 @@ class MemoryTokenStore implements TokenStore {
 ///
 /// [failures] に積んだ順に失敗する。空なら成功して `note-<n>` を返す。
 class FakeNoteApi implements NoteCreateApi {
+  FakeNoteApi({this.onCreate});
+
+  /// 呼ばれた瞬間に走る。送信順序の確認に使う。
+  final void Function()? onCreate;
+
   final List<NoteCreateException> failures = [];
   final List<Map<String, Object?>> calls = [];
 
@@ -76,6 +83,7 @@ class FakeNoteApi implements NoteCreateApi {
     required bool localOnly,
     String? replyId,
     String? renoteId,
+    List<String> fileIds = const <String>[],
   }) async {
     calls.add({
       'base': base.toString(),
@@ -86,7 +94,9 @@ class FakeNoteApi implements NoteCreateApi {
       'localOnly': localOnly,
       'replyId': replyId,
       'renoteId': renoteId,
+      'fileIds': List<String>.of(fileIds),
     });
+    onCreate?.call();
     final held = hold;
     if (held != null) {
       await held.future;
@@ -96,6 +106,76 @@ class FakeNoteApi implements NoteCreateApi {
     }
     _serial++;
     return 'note-$_serial';
+  }
+}
+
+/// `drive/files/create` のフェイク。
+///
+/// [failuresByPath] に入っているパスは失敗する。テストが消せば次の試行で通る。
+class FakeDriveFileApi implements DriveFileApi {
+  FakeDriveFileApi({this.onUpload});
+
+  /// 呼ばれた瞬間に走る。送信順序の確認に使う。
+  final void Function(String path)? onUpload;
+
+  final Map<String, DriveUploadException> failuresByPath = {};
+  final List<Map<String, Object?>> calls = [];
+
+  /// セットすると、この Completer が完了するまでアップロードを止める。
+  Completer<void>? hold;
+
+  int _serial = 0;
+
+  @override
+  Future<String> uploadFile({
+    required Uri base,
+    required String token,
+    required String path,
+    required String mime,
+    bool isSensitive = false,
+    String? alt,
+  }) async {
+    calls.add({
+      'base': base.toString(),
+      'token': token,
+      'path': path,
+      'mime': mime,
+      'isSensitive': isSensitive,
+      'alt': alt,
+    });
+    onUpload?.call(path);
+    final held = hold;
+    if (held != null) {
+      await held.future;
+    }
+    final failure = failuresByPath[path];
+    if (failure != null) {
+      throw failure;
+    }
+    _serial++;
+    return 'file-$_serial';
+  }
+}
+
+/// 圧縮のフェイク。何も変換せず、パスと MIME をそのまま返す。
+class FakeImageCompressor implements ImageCompressor {
+  final List<String> calls = [];
+
+  /// 入っているパスは圧縮に失敗する。
+  final Map<String, MediaCompressionException> failuresByPath = {};
+
+  @override
+  Future<CompressedImage> compress(
+    String path, {
+    int maxDimension = 2048,
+    int quality = 85,
+  }) async {
+    calls.add(path);
+    final failure = failuresByPath[path];
+    if (failure != null) {
+      throw failure;
+    }
+    return CompressedImage(path: 'compressed-$path', mime: 'image/jpeg');
   }
 }
 

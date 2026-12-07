@@ -6,6 +6,7 @@ import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/domain/draft.dart';
+import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 
 /// ホーム画面（選択中のアカウントの下書き一覧）の状態。
@@ -150,6 +151,7 @@ class HomeController extends ChangeNotifier {
     String? cw,
     DraftVisibility visibility = DraftVisibility.public,
     bool localOnly = false,
+    List<DraftMedia>? media,
   }) async {
     final account = _current;
     if (account == null) {
@@ -164,6 +166,7 @@ class HomeController extends ChangeNotifier {
         cw: trimmedCw,
         visibility: visibility,
         localOnly: localOnly,
+        media: media ?? const <DraftMedia>[],
       );
     } else {
       await _drafts.update(
@@ -172,6 +175,7 @@ class HomeController extends ChangeNotifier {
         cw: trimmedCw,
         visibility: visibility,
         localOnly: localOnly,
+        media: media,
       );
       saved = (await _drafts.find(id))!;
     }

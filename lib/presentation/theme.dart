@@ -18,6 +18,11 @@ abstract final class AppColors {
   static const ok = Color(0xFF2F6B45);
 }
 
+/// 角丸。紙面系は影ではなく 1px 罫線と浅い角丸で面を分ける。
+abstract final class AppRadius {
+  static const card = 6.0;
+}
+
 /// 4/8 の倍数で統一する。
 abstract final class AppSpace {
   static const s1 = 4.0;
@@ -28,7 +33,7 @@ abstract final class AppSpace {
   static const s8 = 32.0;
 }
 
-const _radius = BorderRadius.all(Radius.circular(6));
+const _radius = BorderRadius.all(Radius.circular(AppRadius.card));
 
 ThemeData buildAppTheme() {
   const scheme = ColorScheme.light(
