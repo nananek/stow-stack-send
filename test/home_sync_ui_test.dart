@@ -85,7 +85,8 @@ void main() {
     expect(find.textContaining('本文が長すぎます'), findsOneWidget);
 
     // 画面下のバナー。リアクションは M7。
-    expect(find.text('下書き 5 件（送信待ち 1）'), findsOneWidget);
+    // 送信済みは数えない（d4 が sent）。
+    expect(find.text('下書き 4 件（送信待ち 1）'), findsOneWidget);
   });
 
   testWidgets('Wi-Fi が無いときに送信を押すと queued になり「Wi-Fi 待ち」が出る', (tester) async {

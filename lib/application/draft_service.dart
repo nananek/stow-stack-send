@@ -257,6 +257,31 @@ class DraftService {
         );
   }
 
+  /// まだ送っていない下書きの数（`sent` を除く）。
+  ///
+  /// 送信済みは design §3.2 のとおり 30 日残すので、件数や通知には数えない。
+  Future<int> countPending(String accountId) async {
+    final count = db.drafts.id.count();
+    final query = db.selectOnly(db.drafts)
+      ..addColumns([count])
+      ..where(
+        db.drafts.accountId.equals(accountId) &
+            db.drafts.state.equals(DraftState.sent.wire).not(),
+      );
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// 送信済みで 30 日を過ぎた下書きを消す（design §3.2）。
+  Future<int> deleteSentBefore(int epochMillis) async {
+    return (db.delete(db.drafts)..where(
+          (t) =>
+              t.state.equals(DraftState.sent.wire) &
+              t.sentAt.isSmallerOrEqualValue(epochMillis),
+        ))
+        .go();
+  }
+
   Future<int> countQueued(String accountId) async {
     final count = db.drafts.id.count();
     final query = db.selectOnly(db.drafts)
