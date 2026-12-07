@@ -78,8 +78,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            ComposeScreen(controller: widget.controller, draft: draft),
+        builder: (_) => ComposeScreen(
+          controller: widget.controller,
+          draft: draft,
+          onSwitchAccount: _switchAccount,
+        ),
       ),
     );
   }
@@ -166,11 +169,6 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: _openSettings,
             tooltip: '設定',
             icon: const Icon(Icons.settings_outlined),
-          ),
-          IconButton(
-            onPressed: _openAccounts,
-            tooltip: 'アカウント',
-            icon: const Icon(Icons.manage_accounts_outlined),
           ),
         ],
       ),

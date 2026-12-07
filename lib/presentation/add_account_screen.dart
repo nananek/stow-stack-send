@@ -33,6 +33,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   bool _busy = false;
   String? _error;
 
+  /// 一時的な失敗（回線断・5xx）の理由。ポーリングを続けながら覚えておく。
+  String? _transientError;
+
   @override
   void dispose() {
     _hostController.dispose();
@@ -75,6 +78,17 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       } on MiAuthPendingException {
         await Future<void>.delayed(_pollInterval);
       } on DioException catch (e) {
+        // 応答が無い・5xx・429 は、回線（VPN の張り直しなど）で一時的に
+        // 落ちることがある。諦めずに期限まで待つ。4xx は設定の誤りなので止める。
+        final status = e.response?.statusCode;
+        final transient = status == null || status == 429 || status >= 500;
+        if (transient) {
+          if (mounted) {
+            setState(() => _transientError = _describe(e));
+          }
+          await Future<void>.delayed(_pollInterval);
+          continue;
+        }
         if (!mounted) {
           return;
         }
@@ -98,12 +112,23 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     if (mounted) {
       setState(() {
         _busy = false;
-        _error = '承認を確認できませんでした';
+        _error = _transientError == null
+            ? '承認を確認できませんでした'
+            : '承認を確認できませんでした（$_transientError）';
       });
     }
   }
 
   AccountService get _service => widget.service;
+
+  /// 承認と問い合わせに使うホスト。取り違えに気づけるよう画面に出す。
+  String _resolvedHost() {
+    final base = parseInstanceUri(
+      _hostController.text,
+      allowInsecureLocal: kDebugMode,
+    );
+    return base == null ? '' : instanceAuthority(base);
+  }
 
   String _describe(DioException e) {
     final status = e.response?.statusCode;
@@ -155,7 +180,19 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             ),
             if (_busy) ...[
               const SizedBox(height: 16),
-              const Text('ブラウザで承認してください', textAlign: TextAlign.center),
+              Text(
+                'ブラウザで承認してください\n${_resolvedHost()}',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_transientError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '接続を待っています（$_transientError）',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ],
             if (_error != null) ...[
               const SizedBox(height: 16),

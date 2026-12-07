@@ -15,10 +15,14 @@ class ComposeScreen extends StatefulWidget {
     required this.controller,
     this.draft,
     this.photoPicker,
+    this.onSwitchAccount,
   });
 
   final HomeController controller;
   final DraftRow? draft;
+
+  /// アカウント切り替え。新しい下書きのときだけ使える（下書きはアカウントに属する）。
+  final Future<void> Function()? onSwitchAccount;
 
   /// テスト用の差し替え口。省略すると端末の Photo Picker を開く。
   final PhotoPicker? photoPicker;
@@ -179,25 +183,56 @@ class _ComposeScreenState extends State<ComposeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (widget.controller.current case final account?) ...[
-            Row(
-              children: [
-                AccountAvatar(account: account, radius: 14),
-                const SizedBox(width: AppSpace.s2),
-                Expanded(
-                  child: Text(
-                    '@${account.username}@${account.host}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+          // 新規の下書きは、ここでアカウントを切り替えられる。
+          ListenableBuilder(
+            listenable: widget.controller,
+            builder: (context, _) {
+              final account = widget.controller.current;
+              if (account == null) {
+                return const SizedBox.shrink();
+              }
+              final canSwitch =
+                  widget.draft == null &&
+                  widget.onSwitchAccount != null &&
+                  widget.controller.accounts.length > 1;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.s4),
+                child: InkWell(
+                  onTap: canSwitch ? widget.onSwitchAccount : null,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.s2,
+                      vertical: AppSpace.s1,
+                    ),
+                    child: Row(
+                      children: [
+                        AccountAvatar(account: account, radius: 14),
+                        const SizedBox(width: AppSpace.s2),
+                        Flexible(
+                          child: Text(
+                            '@${account.username}@${account.host}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: AppColors.muted),
+                          ),
+                        ),
+                        if (canSwitch) ...[
+                          const SizedBox(width: AppSpace.s1),
+                          const Icon(
+                            Icons.arrow_drop_down,
+                            size: 18,
+                            color: AppColors.muted,
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s4),
-          ],
+              );
+            },
+          ),
           TextField(
             controller: _text,
             autofocus: widget.draft == null,
