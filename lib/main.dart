@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/app.dart';
 import 'package:stowstacksend/application/account_service.dart';
+import 'package:stowstacksend/application/background_worker.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/application/notification_coordinator.dart';
@@ -46,8 +47,6 @@ Future<void> main() async {
   // 通知はタップでアプリを前面に出すだけ。本文の組み立ては presenter の仕事。
   try {
     await notifier.initialize(onTap: (_) {});
-    // Android 13 以降の POST_NOTIFICATIONS。初回だけ聞かれる。
-    await notifier.requestPermission();
   } catch (_) {
     // 通知が使えない環境でも、下書きと送信は動かす。
   }
@@ -85,4 +84,10 @@ Future<void> main() async {
 
   // 起動時に保存済みを提示し、回線の復帰を待ち受ける（design §11.2）。
   coordinator.start();
+
+  // 許可の確認は画面を止めない（ダイアログが閉じるまで待つと起動が固まる）。
+  unawaited(notifier.requestPermission());
+
+  // 15 分ごとの取得（アプリが閉じていても動く）。
+  await scheduleBackgroundNotifications();
 }
