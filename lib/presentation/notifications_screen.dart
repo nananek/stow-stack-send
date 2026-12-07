@@ -2,11 +2,13 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' show OrderingMode, OrderingTerm;
 import 'package:material_ui/material_ui.dart';
-import 'package:stowstacksend/application/note_probe.dart';
 import 'package:stowstacksend/application/emoji_cache.dart';
+import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/application/note_probe.dart';
 import 'package:stowstacksend/application/notification_inbox.dart';
 import 'package:stowstacksend/application/relation_cache.dart';
 import 'package:stowstacksend/application/settings_service.dart';
+import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/note_reactions_screen.dart';
 import 'package:stowstacksend/presentation/theme.dart';
@@ -22,6 +24,8 @@ class NotificationScreenDeps {
     this.relations,
     this.followUps,
     this.emojis,
+    this.sync,
+    this.home,
     this.now,
   });
 
@@ -30,7 +34,31 @@ class NotificationScreenDeps {
   final RelationCache? relations;
   final NoteFollowUpSource? followUps;
   final EmojiCache? emojis;
+
+  /// リアクションを積む送信キュー（design §8.2）。無ければ DB に直接積む。
+  final SyncOrchestrator? sync;
+
+  /// 返信の下書きを作る元（design §8.1）。無ければ返信ボタンは押せない。
+  final HomeController? home;
+
   final DateTime Function()? now;
+
+  /// 画面ごとの依存を足す。ホームは手元のアカウントの送信キューを渡す。
+  NotificationScreenDeps copyWith({
+    SyncOrchestrator? sync,
+    HomeController? home,
+  }) {
+    return NotificationScreenDeps(
+      db: db,
+      settings: settings,
+      relations: relations,
+      followUps: followUps,
+      emojis: emojis,
+      sync: sync ?? this.sync,
+      home: home ?? this.home,
+      now: now,
+    );
+  }
 }
 
 /// アプリ内の通知一覧（design §6.1）。自分のノート 1 つにつき 1 行。

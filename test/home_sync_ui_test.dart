@@ -7,6 +7,7 @@ import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
+import 'package:stowstacksend/domain/pending_reaction.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/api_uri.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
@@ -84,9 +85,9 @@ void main() {
     expect(find.textContaining('Wi-Fi 待ち'), findsOneWidget);
     expect(find.textContaining('本文が長すぎます'), findsOneWidget);
 
-    // 画面下のバナー。リアクションは M7。
+    // 画面下のバナー。リアクションはまだ 0 件。
     // 送信済みは数えない（d4 が sent）。
-    expect(find.text('下書き 4 件（送信待ち 1）'), findsOneWidget);
+    expect(find.text('下書き 4 件（送信待ち 1）・リアクション 0 件'), findsOneWidget);
   });
 
   testWidgets('Wi-Fi が無いときに送信を押すと queued になり「Wi-Fi 待ち」が出る', (tester) async {
@@ -146,6 +147,53 @@ void main() {
     expect(row.state, 'queued');
     expect(api.calls, isEmpty, reason: 'Wi-Fi が無いので送らない');
     expect(find.textContaining('Wi-Fi 待ち'), findsOneWidget);
-    expect(find.text('下書き 1 件（送信待ち 1）'), findsOneWidget);
+    expect(find.text('下書き 1 件（送信待ち 1）・リアクション 0 件'), findsOneWidget);
+  });
+
+  testWidgets('バナーは保留中のリアクションも数える', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final tokens = MemoryTokenStore();
+    await seedAccount(db, id: 'a1', tokenRef: 'ref-a1', tokens: tokens);
+    final accounts = AccountService(db: db, tokens: tokens);
+    final drafts = DraftService(db: db);
+    final gate = FakeNetworkGate(wifi: false);
+    final sync = SyncOrchestrator(
+      drafts: drafts,
+      accounts: accounts,
+      gate: gate,
+      tokens: tokens,
+      api: FakeNoteApi(),
+    );
+    // Wi-Fi が無いので queued のまま。バナーは消えない。
+    await sync.enqueueReaction(
+      accountId: 'a1',
+      noteId: 'n1',
+      operation: ReactionOperation.add,
+      reaction: '👍',
+    );
+    await sync.enqueueReaction(
+      accountId: 'a1',
+      noteId: 'n2',
+      operation: ReactionOperation.add,
+      reaction: '🎉',
+    );
+
+    final home = HomeController(accounts, drafts, sync: sync);
+    await tester.pumpWidget(
+      StowStackSendApp(
+        home: home,
+        miAuth: MiAuthClient(dio: defaultDio()),
+      ),
+    );
+    await tester.runAsync(() async {
+      while (home.loading) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await tester.pump();
+
+    expect(home.reactionCount, 2);
+    expect(find.text('下書き 0 件（送信待ち 0）・リアクション 2 件'), findsOneWidget);
   });
 }

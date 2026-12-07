@@ -77,9 +77,20 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  NotificationScreenDeps get _notificationDeps =>
-      widget.notificationDeps ??
-      NotificationScreenDeps(db: widget.controller.accountService.db);
+  NotificationScreenDeps get _notificationDeps {
+    final provided = widget.notificationDeps;
+    if (provided == null) {
+      return NotificationScreenDeps(
+        db: widget.controller.accountService.db,
+        sync: widget.controller.sync,
+        home: widget.controller,
+      );
+    }
+    return provided.copyWith(
+      sync: widget.controller.sync,
+      home: widget.controller,
+    );
+  }
 
   Future<void> _openNotifications() async {
     await Navigator.of(context).push(
@@ -206,6 +217,7 @@ class _HomeScreenState extends State<HomeScreen> {
           : DraftCountBanner(
               total: controller.draftCount,
               queued: controller.queuedCount,
+              reactions: controller.reactionCount,
             ),
       body: _buildBody(),
     );
@@ -401,16 +413,18 @@ class _NotificationBell extends StatelessWidget {
 
 /// 画面下に常設する件数のバナー（design §11.2）。
 ///
-/// リアクションの件数は M7 で足す。いまは下書きだけ。
+/// 送信待ちの下書きとリアクションをまとめて出す（design §8.2）。
 class DraftCountBanner extends StatelessWidget {
   const DraftCountBanner({
     super.key,
     required this.total,
     required this.queued,
+    this.reactions = 0,
   });
 
   final int total;
   final int queued;
+  final int reactions;
 
   @override
   Widget build(BuildContext context) {
@@ -427,7 +441,7 @@ class DraftCountBanner extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Text(
-          '下書き $total 件（送信待ち $queued）',
+          '下書き $total 件（送信待ち $queued）・リアクション $reactions 件',
           style: Theme.of(context).textTheme.bodyMedium
               ?.copyWith(color: AppColors.foreground),
         ),
