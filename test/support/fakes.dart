@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:stowstacksend/domain/network_gate.dart';
+import 'package:stowstacksend/domain/relation.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
+import 'package:stowstacksend/infrastructure/misskey/notification_api.dart';
+import 'package:stowstacksend/infrastructure/misskey/relation_api.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
 /// テスト用の回線判定。`set` で任意のタイミングで切り替える。
@@ -105,6 +108,7 @@ Future<void> seedAccount(
   String token = 'token',
   MemoryTokenStore? tokens,
   bool primary = true,
+  int? lastNotificationFetchedAt,
 }) async {
   await db
       .into(db.accounts)
@@ -117,9 +121,167 @@ Future<void> seedAccount(
           tokenRef: tokenRef,
           addedAt: 1,
           isPrimary: Value(primary),
+          lastNotificationFetchedAt: Value(lastNotificationFetchedAt),
         ),
       );
   if (tokens != null) {
     await tokens.write(tokenRef, token);
   }
+}
+
+/// `i/notifications` の 1 件を組み立てる。`createdAt` はミリ秒で渡す。
+Map<String, dynamic> notificationJson({
+  required String id,
+  String type = 'reaction',
+  String userId = 'u1',
+  String? noteId,
+  String? replyId,
+  String? renoteId,
+  String? reaction = '👍',
+  int createdAt = 1700000000000,
+  String? createdAtIso,
+}) {
+  return <String, dynamic>{
+    'id': id,
+    'type': type,
+    'createdAt':
+        createdAtIso ??
+        DateTime.fromMillisecondsSinceEpoch(
+          createdAt,
+          isUtc: true,
+        ).toIso8601String(),
+    'user': <String, dynamic>{'id': userId},
+    'note': <String, dynamic>{
+      'id': ?noteId,
+      'replyId': ?replyId,
+      'renoteId': ?renoteId,
+    },
+    'reaction': ?reaction,
+  };
+}
+
+/// [notificationJson] を [MisskeyNotification] にしたもの。
+MisskeyNotification fakeNotification({
+  required String id,
+  String type = 'reaction',
+  String userId = 'u1',
+  String? noteId,
+  String? replyId,
+  String? renoteId,
+  String? reaction = '👍',
+  int createdAt = 1700000000000,
+}) => MisskeyNotification.fromJson(
+  notificationJson(
+    id: id,
+    type: type,
+    userId: userId,
+    noteId: noteId,
+    replyId: replyId,
+    renoteId: renoteId,
+    reaction: reaction,
+    createdAt: createdAt,
+  ),
+);
+
+/// `i/notifications` のフェイク。
+///
+/// [pages] に積んだ順に 1 ページずつ返す。尽きたら空を返す（＝ページング終了）。
+class FakeNotificationApi implements NotificationApi {
+  final List<Map<String, Object?>> calls = [];
+  final List<List<MisskeyNotification>> pages = [];
+
+  /// セットすると、この回数目（1 始まり）の呼び出しで [failWith] を投げる。
+  int? failOnCall;
+  Object failWith = const NotificationFetchException(message: '失敗');
+
+  @override
+  Future<List<MisskeyNotification>> fetch({
+    required Uri base,
+    required String token,
+    required List<String> includeTypes,
+    required int limit,
+    int? sinceDate,
+    int? untilDate,
+    String? untilId,
+  }) async {
+    calls.add({
+      'base': base.toString(),
+      'token': token,
+      'includeTypes': List<String>.of(includeTypes),
+      'limit': limit,
+      'sinceDate': sinceDate,
+      'untilDate': untilDate,
+      'untilId': untilId,
+    });
+    if (failOnCall == calls.length) {
+      throw failWith;
+    }
+    return pages.isEmpty ? const <MisskeyNotification>[] : pages.removeAt(0);
+  }
+}
+
+/// `users/relation` のフェイク。[data] に無い相手は「取れなかった」扱い。
+class FakeRelationApi implements RelationApi {
+  final List<String> oneCalls = [];
+  final List<List<String>> manyCalls = [];
+  final Map<String, RelationSnapshot> data = {};
+
+  /// セットすると毎回これを投げる（オフライン・5xx の再現）。
+  Object? failWith;
+
+  @override
+  Future<RelationSnapshot?> one({
+    required Uri base,
+    required String token,
+    required String userId,
+  }) async {
+    oneCalls.add(userId);
+    final error = failWith;
+    if (error != null) {
+      throw error;
+    }
+    return data[userId];
+  }
+
+  @override
+  Future<List<RelationSnapshot>> many({
+    required Uri base,
+    required String token,
+    required List<String> userIds,
+  }) async {
+    manyCalls.add(List<String>.of(userIds));
+    final error = failWith;
+    if (error != null) {
+      throw error;
+    }
+    return [
+      for (final id in userIds) ?data[id],
+    ];
+  }
+}
+
+/// 関係キャッシュの 1 行を直接置く。
+Future<void> seedRelation(
+  AppDatabase db, {
+  required String accountId,
+  required String userId,
+  bool isFollowing = false,
+  bool isFollowed = false,
+  bool isBlocking = false,
+  bool isBlocked = false,
+  required int cachedAt,
+}) async {
+  await db
+      .into(db.relations)
+      .insert(
+        RelationsCompanion.insert(
+          accountId: accountId,
+          userId: userId,
+          isFollowing: Value(isFollowing),
+          isFollowed: Value(isFollowed),
+          isBlocking: Value(isBlocking),
+          isBlocked: Value(isBlocked),
+          cachedAt: cachedAt,
+        ),
+      );
 }
