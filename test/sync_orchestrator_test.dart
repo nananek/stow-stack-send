@@ -6,10 +6,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
+import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
 
 import 'support/fakes.dart';
 
@@ -24,6 +26,8 @@ class World {
     required this.fileApi,
     required this.compressor,
     required this.tokens,
+    required this.notifier,
+    required this.settings,
   });
 
   final AppDatabase db;
@@ -34,6 +38,8 @@ class World {
   final FakeDriveFileApi fileApi;
   final FakeImageCompressor compressor;
   final MemoryTokenStore tokens;
+  final RecordingNotifier notifier;
+  final SettingsService settings;
 
   late final SyncOrchestrator sync;
   final List<Duration> sleeps = [];
@@ -49,6 +55,8 @@ Future<World> makeWorld({required bool wifi}) async {
   final api = FakeNoteApi();
   final fileApi = FakeDriveFileApi();
   final compressor = FakeImageCompressor();
+  final notifier = RecordingNotifier();
+  final settings = SettingsService(db);
   await seedAccount(db, id: 'a1', tokenRef: 'ref-a1', tokens: tokens);
 
   final world = World(
@@ -60,6 +68,8 @@ Future<World> makeWorld({required bool wifi}) async {
     fileApi: fileApi,
     compressor: compressor,
     tokens: tokens,
+    notifier: notifier,
+    settings: settings,
   );
   world.sync = SyncOrchestrator(
     drafts: drafts,
@@ -69,6 +79,8 @@ Future<World> makeWorld({required bool wifi}) async {
     api: api,
     fileApi: fileApi,
     compressor: compressor,
+    notifier: notifier,
+    settings: settings,
     sleep: (d) async => world.sleeps.add(d),
     now: () => world.clock,
     random: Random(7),
@@ -311,6 +323,62 @@ void main() {
     expect(row.state, DraftState.sent.wire);
     expect(row.sentNoteId, 'note-9');
     expect(w.api.calls, isEmpty);
+    await w.db.close();
+  });
+
+  test('送信できたら lastPostedAt が入る（クールタイムの起点）', () async {
+    final w = await makeWorld(wifi: true);
+    final draft = await w.drafts.create(accountId: 'a1', text: '投稿');
+    await w.sync.enqueue(draft.id);
+    await w.sync.drain();
+
+    final account = (await w.accounts.find('a1'))!;
+    expect(account.lastPostedAt, w.clock.millisecondsSinceEpoch);
+    await w.db.close();
+  });
+
+  test('5 回失敗で「送信できませんでした」を 1 通出す', () async {
+    final w = await makeWorld(wifi: true);
+    for (var i = 0; i < 5; i++) {
+      w.api.failures.add(
+        const NoteCreateException(statusCode: 500, message: 'たいちょうふりょう'),
+      );
+    }
+    final draft = await w.drafts.create(accountId: 'a1', text: '長い本文の下書き');
+    await w.sync.enqueue(draft.id);
+    await w.sync.drain();
+    for (var i = 0; i < 4; i++) {
+      w.clock = w.clock.add(const Duration(minutes: 20));
+      await w.sync.drain();
+    }
+
+    expect((await w.drafts.find(draft.id))!.state, DraftState.failed.wire);
+    final shown = w.notifier.shown.where(
+      (n) => n.id == NotificationIds.syncFailure,
+    );
+    expect(shown, hasLength(1));
+    expect(shown.single.channel, LocalNotificationChannel.stow);
+    expect(shown.single.title, '送信できませんでした');
+    await w.db.close();
+  });
+
+  test('Wi-Fi 復帰で下書きの件数を出し、0 件なら取り下げる', () async {
+    final w = await makeWorld(wifi: false);
+    await w.drafts.create(accountId: 'a1', text: '1');
+    await w.drafts.create(accountId: 'a1', text: '2');
+
+    await w.sync.start();
+    w.gate.set(true);
+    await pumpEventQueue();
+
+    final shown = w.notifier.shown.where(
+      (n) => n.id == NotificationIds.draftStack,
+    );
+    expect(shown, isNotEmpty);
+    final last = shown.last;
+    expect(last.title, '下書き 2 件（送信待ち 0）');
+    expect(last.lines, hasLength(1));
+    expect(last.lines.single, contains('2 件'));
     await w.db.close();
   });
 }

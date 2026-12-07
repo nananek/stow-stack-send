@@ -164,6 +164,13 @@ class AccountService {
     return changed;
   }
 
+  /// 投稿できた時刻を残す（リアクション通知のクールタイムの起点。design §6.2）。
+  Future<void> markPosted(String accountId, {int? at}) async {
+    final now = at ?? DateTime.now().millisecondsSinceEpoch;
+    await (db.update(db.accounts)..where((t) => t.id.equals(accountId)))
+        .write(AccountsCompanion(lastPostedAt: Value(now)));
+  }
+
   /// 選択中のアカウントを 1 つだけ true にする。
   Future<void> setPrimary(String id) async {
     await db.transaction(() async {
