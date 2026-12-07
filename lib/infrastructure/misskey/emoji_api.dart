@@ -15,7 +15,14 @@ class EmojiApi {
       apiUri(base, ['api', 'emojis']),
       data: const <String, dynamic>{},
     );
-    final list = response.data?['emojis'];
+    return parseResponse(response.data ?? const {});
+  }
+
+  /// `emojis` の応答を短縮名 → URL に直す。
+  ///
+  /// リモートの絵文字は `name@host` で反応に現れるので、キーもそうする。
+  static Map<String, String> parseResponse(Map<String, dynamic> data) {
+    final list = data['emojis'];
     if (list is! List) {
       return const {};
     }
@@ -26,9 +33,12 @@ class EmojiApi {
       }
       final name = item['name'];
       final url = item['url'];
-      if (name is String && url is String && name.isNotEmpty) {
-        out[name] = url;
+      if (name is! String || url is! String || name.isEmpty) {
+        continue;
       }
+      // リモートの絵文字は `name@host` の短縮名で使われる。
+      final host = item['host'];
+      out[host is String && host.isNotEmpty ? '$name@$host' : name] = url;
     }
     return out;
   }

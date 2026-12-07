@@ -36,6 +36,7 @@ Future<void> main() async {
     allowInsecureLocal: kDebugMode,
   );
   final settings = SettingsService(db);
+  final emojis = EmojiCache(db: db, allowInsecureLocal: kDebugMode);
   final drafts = DraftService(db: db);
   final notifier = FlutterLocalNotifier();
   final sync = SyncOrchestrator(
@@ -83,13 +84,19 @@ Future<void> main() async {
     sync: sync,
     wifiAvailable: () => sync.wifiAvailable,
   );
-  final home = HomeController(accounts, drafts, settings: settings, sync: sync);
+  final home = HomeController(
+    accounts,
+    drafts,
+    settings: settings,
+    sync: sync,
+    emojis: emojis,
+  );
   final notificationDeps = NotificationScreenDeps(
     db: db,
     settings: settings,
     relations: relationCache,
     followUps: noteProbe,
-    emojis: EmojiCache(db: db, allowInsecureLocal: kDebugMode),
+    emojis: emojis,
     sync: sync,
     home: home,
   );

@@ -98,7 +98,7 @@ class _ReactionPickerState extends State<ReactionPicker> {
           child: ReactionEmoji(
             reaction: ':${entry.key}:',
             urls: widget.emojiUrls,
-            size: 24,
+            size: 32,
           ),
         ),
     ];

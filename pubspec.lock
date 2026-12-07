@@ -233,6 +233,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.2"
+  dotted_border:
+    dependency: transitive
+    description:
+      name: dotted_border
+      sha256: "99b091ec6891ba0c5331fdc2b502993c7c108f898995739a73c6845d71dad70c"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.1.0"
   drift:
     dependency: "direct main"
     description:
@@ -804,6 +812,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
+  mfm:
+    dependency: "direct main"
+    description:
+      name: mfm
+      sha256: "3124c524d334a1b50d231ecb4cac239a1aef7aaa2d83974d33d77a2bc83d6ccc"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.11+2"
+  mfm_parser:
+    dependency: "direct main"
+    description:
+      name: mfm_parser
+      sha256: e5e71bc5d2e67b28cc5b9196505db22e6597aab8b1868cdf937489a9958c0bcc
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.7"
   mime:
     dependency: transitive
     description:

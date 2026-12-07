@@ -52,6 +52,8 @@ dependencies:
   path_provider: ^2.1.6
   flutter_local_notifications: ^23.0.4
   workmanager: ^0.10.10
+  mfm_parser: ^1.0.7
+  mfm: ^1.0.11+2
 
 dev_dependencies:
   flutter_test:

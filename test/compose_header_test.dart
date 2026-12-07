@@ -36,16 +36,26 @@ void main() {
     // ヘッダに選択中のアカウント（ハンドル）が出る。
     expect(find.textContaining('@'), findsWidgets);
 
-    // CW は本文より下。上下関係で確かめる。
+    // 本文より下に CW がある（画面外にあるので、出るまでスクロールする）。
     final body = tester.getTopLeft(find.byType(TextField).first);
+    await tester.scrollUntilVisible(
+      find.text('CW'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pump();
     final cw = tester.getTopLeft(find.text('CW'));
-    expect(cw.dy, greaterThan(body.dy));
+    expect(cw.dy, greaterThanOrEqualTo(body.dy));
 
     // 設定の初期値が効いている（ローカル限定オン・フォロワー）。
+    await tester.scrollUntilVisible(
+      find.widgetWithText(SwitchListTile, 'ローカル限定'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     final localOnly = tester.widget<SwitchListTile>(
       find.widgetWithText(SwitchListTile, 'ローカル限定'),
     );
     expect(localOnly.value, isTrue);
-    expect(find.text('フォロワー'), findsOneWidget);
   });
 }

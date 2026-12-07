@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show BooleanExpressionOperators, countAll;
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/emoji_cache.dart';
 import 'package:stowstacksend/application/reaction_policy.dart';
 import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
@@ -18,7 +19,9 @@ class HomeController extends ChangeNotifier {
     this._drafts, {
     SettingsService? settings,
     SyncOrchestrator? sync,
-  }) : settingsService = settings {
+    EmojiCache? emojis,
+  }) : settingsService = settings,
+       emojiCache = emojis {
     _sync = sync;
     _sync?.addListener(_onSyncChanged);
   }
@@ -26,6 +29,9 @@ class HomeController extends ChangeNotifier {
   final AccountService _accounts;
   final DraftService _drafts;
   final SettingsService? settingsService;
+
+  /// カスタム絵文字（本文の入力補助と表示に使う）。
+  final EmojiCache? emojiCache;
   late final SyncOrchestrator? _sync;
 
   List<AccountRow> _all = const [];
