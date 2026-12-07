@@ -1,0 +1,97 @@
+import 'package:stowstacksend/domain/instance_uri.dart';
+import 'package:stowstacksend/infrastructure/db/database.dart';
+import 'package:stowstacksend/infrastructure/misskey/emoji_api.dart';
+
+/// カスタム絵文字の解決（`:name:` → 画像 URL）。
+///
+/// インスタンスごとに 24 時間キャッシュする。オフラインや取得失敗では、
+/// 期限切れでも前回の一覧を返す（古くても、名前を出せないよりまし）。
+class EmojiCache {
+  EmojiCache({
+    required this.db,
+    EmojiApi? api,
+    DateTime Function()? now,
+    this.allowInsecureLocal = false,
+  }) : _api = api ?? EmojiApi(),
+       _now = now ?? DateTime.now;
+
+  /// キャッシュの寿命。
+  static const Duration ttl = Duration(hours: 24);
+
+  final AppDatabase db;
+  final EmojiApi _api;
+  final DateTime Function() _now;
+  final bool allowInsecureLocal;
+
+  final Map<String, Map<String, String>> _memory = {};
+
+  /// `:name:` なら名前を、そうでなければ null。
+  static String? shortcodeName(String? reaction) {
+    if (reaction == null || reaction.length < 3) {
+      return null;
+    }
+    if (!reaction.startsWith(':') || !reaction.endsWith(':')) {
+      return null;
+    }
+    final name = reaction.substring(1, reaction.length - 1);
+    return name.isEmpty ? null : name;
+  }
+
+  /// [host の name → url。`allowNetwork` が false ならキャッシュだけを見る。
+  Future<Map<String, String>> resolve(
+    String host, {
+    bool allowNetwork = true,
+  }) async {
+    final cached = _memory[host];
+    if (cached != null) {
+      return cached;
+    }
+
+    final rows = await (db.select(db.customEmojis)
+          ..where((t) => t.host.equals(host)))
+        .get();
+    final fresh = rows.isNotEmpty &&
+        _now().millisecondsSinceEpoch - rows.first.cachedAt <
+            ttl.inMilliseconds;
+
+    if (fresh || !allowNetwork) {
+      final map = {for (final row in rows) row.name: row.url};
+      _memory[host] = map;
+      return map;
+    }
+
+    final base = parseInstanceUri(host, allowInsecureLocal: allowInsecureLocal);
+    if (base == null) {
+      final map = {for (final row in rows) row.name: row.url};
+      _memory[host] = map;
+      return map;
+    }
+
+    try {
+      final fetched = await _api.fetch(base);
+      final now = _now().millisecondsSinceEpoch;
+      await db.transaction(() async {
+        await (db.delete(db.customEmojis)..where((t) => t.host.equals(host)))
+            .go();
+        for (final entry in fetched.entries) {
+          await db
+              .into(db.customEmojis)
+              .insert(
+                CustomEmojisCompanion.insert(
+                  host: host,
+                  name: entry.key,
+                  url: entry.value,
+                  cachedAt: now,
+                ),
+              );
+        }
+      });
+      _memory[host] = fetched;
+      return fetched;
+    } catch (_) {
+      final map = {for (final row in rows) row.name: row.url};
+      _memory[host] = map;
+      return map;
+    }
+  }
+}
