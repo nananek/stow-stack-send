@@ -21,10 +21,13 @@ if (hasReleaseKey) {
 
 android {
     namespace = "work.chromoly.stowstacksend"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 が API 37 以上を要求する。
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // flutter_local_notifications が java.time などを使うため desugaring が要る。
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -58,6 +61,10 @@ android {
             }
         }
     }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 }
 
 kotlin {
