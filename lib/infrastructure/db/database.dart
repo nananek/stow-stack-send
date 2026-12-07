@@ -71,6 +71,8 @@ class AppSettings extends Table {
   IntColumn get id => integer().withDefault(const Constant(1))();
   TextColumn get defaultVisibility =>
       text().withDefault(const Constant('public'))();
+  BoolColumn get defaultLocalOnly =>
+      boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -86,7 +88,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -97,6 +99,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await m.createTable(appSettings);
+      }
+      if (from == 3) {
+        // v3 で作った settings に列を足す。v2 から来た場合は表ごと新しく作られる。
+        await m.addColumn(appSettings, appSettings.defaultLocalOnly);
       }
     },
     beforeOpen: (details) async {

@@ -50,6 +50,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: _pickDefaultVisibility,
             ),
+            SwitchListTile(
+              title: const Text('標準でローカル限定'),
+              subtitle: const Text('新しい下書きで最初からオンにします'),
+              value: widget.controller.defaultLocalOnly,
+              onChanged: (value) =>
+                  widget.controller.setDefaultLocalOnly(value: value),
+            ),
             const Divider(height: 1),
             const _SectionHeader('このアプリについて'),
             const ListTile(

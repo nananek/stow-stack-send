@@ -1765,8 +1765,27 @@ class $AppSettingsTable extends AppSettings
         requiredDuringInsert: false,
         defaultValue: const Constant('public'),
       );
+  static const VerificationMeta _defaultLocalOnlyMeta = const VerificationMeta(
+    'defaultLocalOnly',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, defaultVisibility];
+  late final GeneratedColumn<bool> defaultLocalOnly = GeneratedColumn<bool>(
+    'default_local_only',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("default_local_only" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    defaultVisibility,
+    defaultLocalOnly,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1791,6 +1810,15 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('default_local_only')) {
+      context.handle(
+        _defaultLocalOnlyMeta,
+        defaultLocalOnly.isAcceptableOrUnknown(
+          data['default_local_only']!,
+          _defaultLocalOnlyMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1808,6 +1836,10 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.string,
         data['${effectivePrefix}default_visibility'],
       )!,
+      defaultLocalOnly: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}default_local_only'],
+      )!,
     );
   }
 
@@ -1820,12 +1852,18 @@ class $AppSettingsTable extends AppSettings
 class SettingsRow extends DataClass implements Insertable<SettingsRow> {
   final int id;
   final String defaultVisibility;
-  const SettingsRow({required this.id, required this.defaultVisibility});
+  final bool defaultLocalOnly;
+  const SettingsRow({
+    required this.id,
+    required this.defaultVisibility,
+    required this.defaultLocalOnly,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['default_visibility'] = Variable<String>(defaultVisibility);
+    map['default_local_only'] = Variable<bool>(defaultLocalOnly);
     return map;
   }
 
@@ -1833,6 +1871,7 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     return AppSettingsCompanion(
       id: Value(id),
       defaultVisibility: Value(defaultVisibility),
+      defaultLocalOnly: Value(defaultLocalOnly),
     );
   }
 
@@ -1844,6 +1883,7 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     return SettingsRow(
       id: serializer.fromJson<int>(json['id']),
       defaultVisibility: serializer.fromJson<String>(json['defaultVisibility']),
+      defaultLocalOnly: serializer.fromJson<bool>(json['defaultLocalOnly']),
     );
   }
   @override
@@ -1852,12 +1892,18 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'defaultVisibility': serializer.toJson<String>(defaultVisibility),
+      'defaultLocalOnly': serializer.toJson<bool>(defaultLocalOnly),
     };
   }
 
-  SettingsRow copyWith({int? id, String? defaultVisibility}) => SettingsRow(
+  SettingsRow copyWith({
+    int? id,
+    String? defaultVisibility,
+    bool? defaultLocalOnly,
+  }) => SettingsRow(
     id: id ?? this.id,
     defaultVisibility: defaultVisibility ?? this.defaultVisibility,
+    defaultLocalOnly: defaultLocalOnly ?? this.defaultLocalOnly,
   );
   SettingsRow copyWithCompanion(AppSettingsCompanion data) {
     return SettingsRow(
@@ -1865,6 +1911,9 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
       defaultVisibility: data.defaultVisibility.present
           ? data.defaultVisibility.value
           : this.defaultVisibility,
+      defaultLocalOnly: data.defaultLocalOnly.present
+          ? data.defaultLocalOnly.value
+          : this.defaultLocalOnly,
     );
   }
 
@@ -1872,49 +1921,58 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
   String toString() {
     return (StringBuffer('SettingsRow(')
           ..write('id: $id, ')
-          ..write('defaultVisibility: $defaultVisibility')
+          ..write('defaultVisibility: $defaultVisibility, ')
+          ..write('defaultLocalOnly: $defaultLocalOnly')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, defaultVisibility);
+  int get hashCode => Object.hash(id, defaultVisibility, defaultLocalOnly);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SettingsRow &&
           other.id == this.id &&
-          other.defaultVisibility == this.defaultVisibility);
+          other.defaultVisibility == this.defaultVisibility &&
+          other.defaultLocalOnly == this.defaultLocalOnly);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
   final Value<int> id;
   final Value<String> defaultVisibility;
+  final Value<bool> defaultLocalOnly;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.defaultVisibility = const Value.absent(),
+    this.defaultLocalOnly = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
     this.defaultVisibility = const Value.absent(),
+    this.defaultLocalOnly = const Value.absent(),
   });
   static Insertable<SettingsRow> custom({
     Expression<int>? id,
     Expression<String>? defaultVisibility,
+    Expression<bool>? defaultLocalOnly,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (defaultVisibility != null) 'default_visibility': defaultVisibility,
+      if (defaultLocalOnly != null) 'default_local_only': defaultLocalOnly,
     });
   }
 
   AppSettingsCompanion copyWith({
     Value<int>? id,
     Value<String>? defaultVisibility,
+    Value<bool>? defaultLocalOnly,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
       defaultVisibility: defaultVisibility ?? this.defaultVisibility,
+      defaultLocalOnly: defaultLocalOnly ?? this.defaultLocalOnly,
     );
   }
 
@@ -1927,6 +1985,9 @@ class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
     if (defaultVisibility.present) {
       map['default_visibility'] = Variable<String>(defaultVisibility.value);
     }
+    if (defaultLocalOnly.present) {
+      map['default_local_only'] = Variable<bool>(defaultLocalOnly.value);
+    }
     return map;
   }
 
@@ -1934,7 +1995,8 @@ class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
   String toString() {
     return (StringBuffer('AppSettingsCompanion(')
           ..write('id: $id, ')
-          ..write('defaultVisibility: $defaultVisibility')
+          ..write('defaultVisibility: $defaultVisibility, ')
+          ..write('defaultLocalOnly: $defaultLocalOnly')
           ..write(')'))
         .toString();
   }
@@ -2982,11 +3044,13 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
       Value<String> defaultVisibility,
+      Value<bool> defaultLocalOnly,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
       Value<String> defaultVisibility,
+      Value<bool> defaultLocalOnly,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -3005,6 +3069,11 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<String> get defaultVisibility => $composableBuilder(
     column: $table.defaultVisibility,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get defaultLocalOnly => $composableBuilder(
+    column: $table.defaultLocalOnly,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3027,6 +3096,11 @@ class $$AppSettingsTableOrderingComposer
     column: $table.defaultVisibility,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get defaultLocalOnly => $composableBuilder(
+    column: $table.defaultLocalOnly,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -3043,6 +3117,11 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<String> get defaultVisibility => $composableBuilder(
     column: $table.defaultVisibility,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get defaultLocalOnly => $composableBuilder(
+    column: $table.defaultLocalOnly,
     builder: (column) => column,
   );
 }
@@ -3080,17 +3159,21 @@ class $$AppSettingsTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> defaultVisibility = const Value.absent(),
+                Value<bool> defaultLocalOnly = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 defaultVisibility: defaultVisibility,
+                defaultLocalOnly: defaultLocalOnly,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> defaultVisibility = const Value.absent(),
+                Value<bool> defaultLocalOnly = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 defaultVisibility: defaultVisibility,
+                defaultLocalOnly: defaultLocalOnly,
               ),
           withReferenceMapper: (p0) => p0
               .map(
