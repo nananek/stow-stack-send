@@ -12,6 +12,7 @@ Android エミュレータからは `http://10.0.2.2:<port>` で届く。
 
 import argparse
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 def _form_value(body: str, name: str) -> str:
@@ -34,8 +35,30 @@ USERS = [
 ]
 
 
+EMOJI_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stub_emoji")
+
+# スタブが持っている絵文字（ファイル名 = 絵文字名 + 拡張子）。
+_EMOJI_FILES = ("emogif.gif", "emowebp.webp", "emoapng.png")
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path.startswith("/emoji/"):
+            name = os.path.basename(path)
+            full = os.path.join(EMOJI_DIR, name)
+            if os.path.isfile(full):
+                with open(full, "rb") as handle:
+                    body = handle.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+        self._json(404, {"error": {"code": "NO_SUCH_ENDPOINT", "message": path}})
 
     def _json(self, status, payload):
         body = json.dumps(payload).encode()
@@ -69,6 +92,22 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "token": f"stub-token-{index + 1}",
                     "user": user,
+                },
+            )
+            return
+
+        if path == "/api/emojis":
+            host = self.headers.get("Host", "10.0.2.2:8000")
+            self._json(
+                200,
+                {
+                    "emojis": [
+                        {
+                            "name": name.split(".")[0],
+                            "url": f"http://{host}/emoji/{name}",
+                        }
+                        for name in _EMOJI_FILES
+                    ]
                 },
             )
             return

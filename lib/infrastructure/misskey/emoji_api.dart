@@ -10,10 +10,13 @@ class EmojiApi {
   final Dio _dio;
 
   /// name → url。取得できなければ空。
-  Future<Map<String, String>> fetch(Uri base) async {
+  Future<Map<String, String>> fetch(Uri base, {String? token}) async {
     final response = await _dio.postUri<Map<String, dynamic>>(
       apiUri(base, ['api', 'emojis']),
       data: const <String, dynamic>{},
+      options: token == null
+          ? null
+          : Options(headers: {'Authorization': 'Bearer $token'}),
     );
     return parseResponse(response.data ?? const {});
   }
