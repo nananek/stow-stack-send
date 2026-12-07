@@ -8,6 +8,7 @@ import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/media/photo_picker.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
+import 'package:stowstacksend/presentation/widgets/mfm_text.dart';
 
 class ComposeScreen extends StatefulWidget {
   const ComposeScreen({
@@ -40,6 +41,8 @@ class _ComposeScreenState extends State<ComposeScreen> {
   late List<DraftMedia> _media;
   bool _cwEnabled = false;
   bool _saving = false;
+  bool _preview = false;
+  Map<String, String> _emojiUrls = const {};
   bool _picking = false;
 
   @override
@@ -144,6 +147,45 @@ class _ComposeScreenState extends State<ComposeScreen> {
     });
   }
 
+  /// カーソル位置に文字を差し込む。
+  void _insert(String value) {
+    final selection = _text.selection;
+    final text = _text.text;
+    if (!selection.isValid) {
+      _text.text = text + value;
+      _text.selection = TextSelection.collapsed(offset: _text.text.length);
+      return;
+    }
+    final next = text.replaceRange(selection.start, selection.end, value);
+    _text.text = next;
+    _text.selection = TextSelection.collapsed(
+      offset: selection.start + value.length,
+    );
+  }
+
+  Future<void> _openEmojiPicker() async {
+    final account = widget.controller.current;
+    if (account == null) {
+      return;
+    }
+    final urls =
+        await (widget.controller.emojiCache?.resolve(account.host) ??
+            Future<Map<String, String>>.value(const {}));
+    if (!mounted) {
+      return;
+    }
+    setState(() => _emojiUrls = urls);
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _EmojiSheet(urls: urls),
+    );
+    if (picked != null && mounted) {
+      // カスタム絵文字はショートコード、Unicode はそのまま。
+      _insert(picked.startsWith(':') ? picked : picked);
+    }
+  }
+
   Future<void> _save() async {
     if (!_canSave || _saving) {
       return;
@@ -244,11 +286,40 @@ class _ComposeScreenState extends State<ComposeScreen> {
               alignLabelWithHint: true,
             ),
           ),
+          SwitchListTile(
+            key: const Key('compose-preview-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('プレビュー'),
+            value: _preview,
+            onChanged: (value) => setState(() => _preview = value),
+          ),
+          if (_preview)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: AppSpace.s3),
+              padding: const EdgeInsets.all(AppSpace.s3),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                border: Border.all(color: AppColors.line),
+                borderRadius: BorderRadius.circular(AppRadius.card),
+              ),
+              child: MfmText(
+                text: _text.text.isEmpty ? '(本文なし)' : _text.text,
+                emojiUrls: _emojiUrls,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
           const SizedBox(height: AppSpace.s4),
           _buildMediaSection(context),
           const SizedBox(height: AppSpace.s4),
           Row(
             children: [
+              IconButton(
+                key: const Key('compose-emoji-button'),
+                tooltip: '絵文字',
+                onPressed: _openEmojiPicker,
+                icon: const Icon(Icons.emoji_emotions_outlined, size: 20),
+              ),
               const Text('公開範囲'),
               const Spacer(),
               DropdownButton<DraftVisibility>(
@@ -421,6 +492,102 @@ class _PhotoTile extends StatelessWidget {
             visualDensity: VisualDensity.compact,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// カスタム絵文字＋標準絵文字を並べる、入力用のシート。
+///
+/// 選んだ値（カスタムは `:name:`、Unicode はそのまま）を返す。
+class _EmojiSheet extends StatefulWidget {
+  const _EmojiSheet({required this.urls});
+
+  final Map<String, String> urls;
+
+  @override
+  State<_EmojiSheet> createState() => _EmojiSheetState();
+}
+
+class _EmojiSheetState extends State<_EmojiSheet> {
+  static const _standard = [
+    '👍', '🎉', '❤️', '😆', '😮', '😢', '😍', '🙏', '🔥', '👀', '💯', '🤔',
+  ];
+
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final entries = widget.urls.entries
+        .where((e) => _query.isEmpty || e.key.contains(_query))
+        .take(120)
+        .toList();
+    final showStandard = _query.isEmpty;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: SizedBox(
+          height: 420,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(AppSpace.s3),
+                child: TextField(
+                  autofocus: false,
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search, size: 20),
+                    hintText: '絵文字を探す',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (value) => setState(() => _query = value.trim()),
+                ),
+              ),
+              Expanded(
+                child: GridView.count(
+                  crossAxisCount: 6,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.s3,
+                  ),
+                  children: [
+                    if (showStandard)
+                      for (final emoji in _standard)
+                        InkWell(
+                          onTap: () => Navigator.of(context).pop(emoji),
+                          child: Center(
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 28),
+                            ),
+                          ),
+                        ),
+                    for (final entry in entries)
+                      InkWell(
+                        onTap: () =>
+                            Navigator.of(context).pop(':${entry.key}:'),
+                        child: Center(
+                          child: Image.network(
+                            entry.value,
+                            width: 32,
+                            height: 32,
+                            semanticLabel: entry.key,
+                            errorBuilder: (_, _, _) => Text(
+                              ':${entry.key}:',
+                              style: theme.textTheme.bodySmall,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/compose_screen.dart';
 import 'package:stowstacksend/presentation/notifications_screen.dart';
 import 'package:stowstacksend/presentation/theme.dart';
+import 'package:stowstacksend/presentation/widgets/mfm_text.dart';
 import 'package:stowstacksend/presentation/widgets/reaction_emoji.dart';
 import 'package:stowstacksend/presentation/widgets/reaction_picker.dart';
 
@@ -56,6 +57,12 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
   List<NotificationRow> _interactions = const [];
   List<_ReactionItem> _reactions = const [];
   Map<String, String> _emojiUrls = const {};
+
+  /// 表示中の通知 payload が持っている絵文字（リモートを含む）。
+  Map<String, String> _payloadEmojiUrls() => payloadEmojiUrls([
+    ..._interactions,
+    ..._reactions.map((item) => item.row),
+  ]);
   int _hiddenCount = 0;
   String? _myNoteText;
   String? _myNoteContentWarning;
@@ -125,7 +132,7 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
     }
     final urls = await cache.resolve(widget.account.host);
     if (mounted) {
-      setState(() => _emojiUrls = urls);
+      setState(() => _emojiUrls = {...urls, ..._payloadEmojiUrls()});
     }
   }
 
@@ -339,7 +346,11 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: AppSpace.s6),
       children: [
-        _MyNoteHeader(text: _myNoteText, contentWarning: _myNoteContentWarning),
+        _MyNoteHeader(
+          text: _myNoteText,
+          contentWarning: _myNoteContentWarning,
+          emojiUrls: _emojiUrls,
+        ),
         _ReactionActions(
           onReact: _openPicker,
           onReply: _home == null ? null : _reply,
@@ -353,7 +364,8 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
             onCancel: () => _cancel(_pending!),
           ),
         if (_interactions.isNotEmpty) const _SectionHeader('返信・引用'),
-        for (final row in _interactions) _InteractionTile(row: row, now: now),
+        for (final row in _interactions)
+          _InteractionTile(row: row, emojiUrls: _emojiUrls, now: now),
         if (_reactions.isNotEmpty || _hiddenCount > 0)
           const _SectionHeader('リアクション'),
         for (final item in _reactions)
@@ -382,10 +394,15 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
 
 /// 上に置く自分のノート。本文と CW は payload から（design §6.5）。
 class _MyNoteHeader extends StatelessWidget {
-  const _MyNoteHeader({required this.text, required this.contentWarning});
+  const _MyNoteHeader({
+    required this.text,
+    required this.contentWarning,
+    this.emojiUrls = const <String, String>{},
+  });
 
   final String? text;
   final String? contentWarning;
+  final Map<String, String> emojiUrls;
 
   @override
   Widget build(BuildContext context) {
@@ -411,8 +428,9 @@ class _MyNoteHeader extends StatelessWidget {
                 ),
               ),
             ),
-          Text(
-            text ?? '(本文なし)',
+          MfmText(
+            text: text ?? '(本文なし)',
+            emojiUrls: emojiUrls,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: AppColors.foreground,
             ),
@@ -534,7 +552,7 @@ class _PendingReactionTile extends StatelessWidget {
           Row(
             children: [
               if (reaction != null && reaction.isNotEmpty) ...[
-                ReactionEmoji(reaction: reaction, urls: emojiUrls, size: 18),
+                ReactionEmoji(reaction: reaction, urls: emojiUrls, size: 24),
                 const SizedBox(width: AppSpace.s2),
               ],
               Flexible(
@@ -593,9 +611,14 @@ class _SectionHeader extends StatelessWidget {
 
 /// 返信・引用の 1 件。本文の抜粋と時刻。
 class _InteractionTile extends StatelessWidget {
-  const _InteractionTile({required this.row, this.now});
+  const _InteractionTile({
+    required this.row,
+    this.emojiUrls = const <String, String>{},
+    this.now,
+  });
 
   final NotificationRow row;
+  final Map<String, String> emojiUrls;
   final DateTime? now;
 
   @override
@@ -617,10 +640,10 @@ class _InteractionTile extends StatelessWidget {
                 color: AppColors.muted,
               ),
             ),
-          Text(
-            note.text == null ? '（本文なし）' : '「${note.text}」',
+          MfmText(
+            text: note.text == null ? '（本文なし）' : '「${note.text}」',
+            emojiUrls: emojiUrls,
             maxLines: 3,
-            overflow: TextOverflow.ellipsis,
           ),
           Text(
             formatRelativeTime(row.createdAt, now: now),
@@ -664,7 +687,7 @@ class _ReactionTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              ReactionEmoji(reaction: row.reaction, urls: emojiUrls),
+              ReactionEmoji(reaction: row.reaction, urls: emojiUrls, size: 28),
               Flexible(child: Text(tail.toString())),
             ],
           ),

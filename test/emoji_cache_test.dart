@@ -25,6 +25,21 @@ class _FakeEmojiApi extends EmojiApi {
 }
 
 void main() {
+  test('リモートの絵文字は name@host で引ける', () {
+    final parsed = EmojiApi.parseResponse({
+      'emojis': [
+        {'name': 'blobcat', 'url': 'https://local/blobcat.png'},
+        {
+          'name': 'blobcat',
+          'host': 'remote.test',
+          'url': 'https://remote/blobcat.png',
+        },
+      ],
+    });
+    expect(parsed['blobcat'], 'https://local/blobcat.png');
+    expect(parsed['blobcat@remote.test'], 'https://remote/blobcat.png');
+  });
+
   test(':name: だけを短縮名として取り出す', () {
     expect(EmojiCache.shortcodeName(':blobcat:'), 'blobcat');
     expect(EmojiCache.shortcodeName('👍'), isNull);

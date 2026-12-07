@@ -179,6 +179,37 @@ Map<String, dynamic>? notificationPayload(NotificationRow row) {
   }
 }
 
+/// payload の `note.emojis` / `user.emojis` を集める。
+///
+/// リモートのカスタム絵文字は、インスタンスの一覧には無いことがある。
+/// payload には「そのノート・そのユーザーで使われた絵文字」の URL が入るので、
+/// これを優先すると解決できる（キーは `name` か `name@host`）。
+Map<String, String> payloadEmojiUrls(Iterable<NotificationRow> rows) {
+  final out = <String, String>{};
+  for (final row in rows) {
+    final payload = notificationPayload(row);
+    if (payload == null) {
+      continue;
+    }
+    for (final key in const ['note', 'user']) {
+      final object = payload[key];
+      if (object is! Map) {
+        continue;
+      }
+      final emojis = object['emojis'];
+      if (emojis is! Map) {
+        continue;
+      }
+      emojis.forEach((name, url) {
+        if (name is String && url is String && name.isNotEmpty) {
+          out[name] = url;
+        }
+      });
+    }
+  }
+  return out;
+}
+
 /// 空文字を null に落とす。payload の `""` を表示に使わないため。
 String? notificationString(Object? value) {
   if (value is! String) {
