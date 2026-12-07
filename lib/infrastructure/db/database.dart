@@ -210,6 +210,43 @@ class Relations extends Table {
   String get tableName => 'relations';
 }
 
+/// 後追いプローブを実行した印（design §7.1 / §9.5）。
+///
+/// 成功したプローブだけ [probedAt] を立てる。通信エラー・5xx では立てず、
+/// 次の Wi-Fi で同じノートをもう一度探す。
+@DataClassName('NoteProbeStateRow')
+class NoteProbeStates extends Table {
+  TextColumn get accountId =>
+      text().references(Accounts, #id, onDelete: KeyAction.cascade)();
+  TextColumn get myNoteId => text()();
+
+  /// プローブが成功した時刻（ms）。立っていれば再実行しない。
+  IntColumn get probedAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {accountId, myNoteId};
+
+  @override
+  String get tableName => 'note_probe_state';
+}
+
+/// プローブで一度拾ったノート（design §7.5 / §9.8）。
+///
+/// 別の自分のノートのプローブで同じノートを二重に載せないための重複排除。
+@DataClassName('SeenNoteRow')
+class SeenNotes extends Table {
+  TextColumn get accountId =>
+      text().references(Accounts, #id, onDelete: KeyAction.cascade)();
+  TextColumn get noteId => text()();
+  IntColumn get firstSeenAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {accountId, noteId};
+
+  @override
+  String get tableName => 'seen_notes';
+}
+
 @DriftDatabase(
   tables: [
     Accounts,
@@ -218,6 +255,8 @@ class Relations extends Table {
     Notifications,
     Relations,
     NoteNotifications,
+    NoteProbeStates,
+    SeenNotes,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -226,7 +265,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -269,6 +308,11 @@ class AppDatabase extends _$AppDatabase {
           await m.addColumn(appSettings, appSettings.reactionDisplayPolicy);
           await m.addColumn(appSettings, appSettings.draftStackEnabled);
         }
+      }
+      if (from < 6) {
+        // 後追いプローブの実行印と、拾ったノートの重複排除（design §9.5 / §9.8）。
+        await m.createTable(noteProbeStates);
+        await m.createTable(seenNotes);
       }
     },
     beforeOpen: (details) async {

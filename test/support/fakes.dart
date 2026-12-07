@@ -7,6 +7,7 @@ import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/media/image_compressor.dart';
 import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
+import 'package:stowstacksend/infrastructure/misskey/note_probe_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/notification_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/relation_api.dart';
 import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
@@ -368,6 +369,101 @@ class FakeRelationApi implements RelationApi {
       throw error;
     }
     return [for (final id in userIds) ?data[id]];
+  }
+}
+
+/// プローブが読むノートを組み立てる。
+ProbeNote probeNote({
+  required String id,
+  required String userId,
+  required int createdAt,
+  String? text,
+  String? cw,
+  String? replyId,
+  String? renoteId,
+  String? threadId,
+  List<String> mentions = const <String>[],
+}) => ProbeNote(
+  id: id,
+  userId: userId,
+  createdAt: createdAt,
+  text: text,
+  contentWarning: cw,
+  replyId: replyId,
+  renoteId: renoteId,
+  threadId: threadId,
+  mentions: mentions,
+);
+
+/// `notes/children` と `users/notes` のフェイク。
+///
+/// 呼ばれた順を [order] に残す（B → A の順序の確認用）。[childrenByNote] /
+/// [notesByUser] に無いキーは空配列を返す。
+class FakeNoteProbeApi implements NoteProbeApi {
+  final List<Map<String, Object?>> childrenCalls = [];
+  final List<Map<String, Object?>> userNoteCalls = [];
+
+  /// `children` / `u:<userId>` の順に積む。
+  final List<String> order = [];
+
+  final Map<String, List<ProbeNote>> childrenByNote = {};
+  final Map<String, List<ProbeNote>> notesByUser = {};
+
+  /// セットすると毎回これを投げる。
+  Object? childrenFailWith;
+  Object? userNotesFailWith;
+
+  /// このユーザーだけ失敗させる。
+  final Map<String, Object> userFailures = {};
+
+  @override
+  Future<List<ProbeNote>> children({
+    required Uri base,
+    required String token,
+    required String noteId,
+    required int sinceDate,
+    required int untilDate,
+    int limit = 10,
+  }) async {
+    order.add('children');
+    childrenCalls.add({
+      'base': base.toString(),
+      'token': token,
+      'noteId': noteId,
+      'sinceDate': sinceDate,
+      'untilDate': untilDate,
+      'limit': limit,
+    });
+    final error = childrenFailWith;
+    if (error != null) {
+      throw error;
+    }
+    return childrenByNote[noteId] ?? const <ProbeNote>[];
+  }
+
+  @override
+  Future<List<ProbeNote>> userNotes({
+    required Uri base,
+    required String token,
+    required String userId,
+    required int sinceDate,
+    required int untilDate,
+    int limit = 3,
+  }) async {
+    order.add('u:$userId');
+    userNoteCalls.add({
+      'base': base.toString(),
+      'token': token,
+      'userId': userId,
+      'sinceDate': sinceDate,
+      'untilDate': untilDate,
+      'limit': limit,
+    });
+    final error = userFailures[userId] ?? userNotesFailWith;
+    if (error != null) {
+      throw error;
+    }
+    return notesByUser[userId] ?? const <ProbeNote>[];
   }
 }
 
