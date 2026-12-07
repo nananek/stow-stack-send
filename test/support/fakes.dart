@@ -10,6 +10,7 @@ import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_probe_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/notification_api.dart';
+import 'package:stowstacksend/infrastructure/misskey/reaction_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/relation_api.dart';
 import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
@@ -179,6 +180,86 @@ class FakeDriveFileApi implements DriveFileApi {
     }
     _serial++;
     return 'file-$_serial';
+  }
+}
+
+/// `notes/reactions/create` / `delete` のフェイク。
+///
+/// API の約束どおり、`ReactionErrorKind.success`（`ALREADY_REACTED` /
+/// `NOT_REACTED`）は例外にせず成功として返す。
+class FakeReactionApi implements ReactionApi {
+  FakeReactionApi({this.onCreate, this.onDelete, this.journal});
+
+  /// 呼ばれた瞬間に走る。送信順序の確認に使う。
+  final void Function(String noteId, String? reaction)? onCreate;
+  final void Function(String noteId)? onDelete;
+
+  /// 下書きとリアクションを 1 本の並びに記録したいときに渡す。
+  final List<String>? journal;
+
+  final List<Map<String, Object?>> calls = [];
+
+  /// 次の create / delete 呼び出しで、積んだ順に失敗する。
+  final List<ReactionFailure> createFailures = [];
+  final List<ReactionFailure> deleteFailures = [];
+
+  /// セットすると、この Completer が完了するまで止める（競合の再現用）。
+  Completer<void>? hold;
+
+  int createCount = 0;
+  int deleteCount = 0;
+
+  @override
+  Future<void> create({
+    required Uri base,
+    required String token,
+    required String noteId,
+    required String reaction,
+  }) async {
+    calls.add({
+      'op': 'create',
+      'base': base.toString(),
+      'token': token,
+      'noteId': noteId,
+      'reaction': reaction,
+    });
+    journal?.add('reaction:$noteId');
+    onCreate?.call(noteId, reaction);
+    await _wait();
+    final failure = createFailures.isEmpty ? null : createFailures.removeAt(0);
+    if (failure != null && failure.kind != ReactionErrorKind.success) {
+      throw failure;
+    }
+    createCount++;
+  }
+
+  @override
+  Future<void> delete({
+    required Uri base,
+    required String token,
+    required String noteId,
+  }) async {
+    calls.add({
+      'op': 'delete',
+      'base': base.toString(),
+      'token': token,
+      'noteId': noteId,
+    });
+    journal?.add('unreaction:$noteId');
+    onDelete?.call(noteId);
+    await _wait();
+    final failure = deleteFailures.isEmpty ? null : deleteFailures.removeAt(0);
+    if (failure != null && failure.kind != ReactionErrorKind.success) {
+      throw failure;
+    }
+    deleteCount++;
+  }
+
+  Future<void> _wait() async {
+    final held = hold;
+    if (held != null) {
+      await held.future;
+    }
   }
 }
 

@@ -103,7 +103,7 @@ void main() {
 
     final accounts = await (db.select(db.accounts)).get();
 
-    expect(db.schemaVersion, 7);
+    expect(db.schemaVersion, 8);
     expect(accounts, hasLength(1));
     expect(accounts.single.id, 'a1');
     expect(accounts.single.username, 'user1');
@@ -128,6 +128,8 @@ void main() {
     // v6 で足したプローブの表も空で作られる。
     expect(await (db.select(db.noteProbeStates)).get(), isEmpty);
     expect(await (db.select(db.seenNotes)).get(), isEmpty);
+    // v8 で足したリアクションのキューも空で作られる。
+    expect(await (db.select(db.pendingReactions)).get(), isEmpty);
     await db.close();
   });
 
@@ -227,6 +229,65 @@ void main() {
 
     expect(await (db.select(db.notifications)).get(), isEmpty);
     expect(await (db.select(db.relations)).get(), isEmpty);
+    await db.close();
+  });
+
+  test('移行後の pending_reactions は部分一意で、cascade で消える', () async {
+    final db = await openMigrated();
+
+    await db
+        .into(db.pendingReactions)
+        .insert(
+          PendingReactionsCompanion.insert(
+            id: 'r1',
+            accountId: 'a1',
+            noteId: 'note-1',
+            reaction: const Value('👍'),
+            operation: const Value('add'),
+            state: 'queued',
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        );
+    expect(await (db.select(db.pendingReactions)).get(), hasLength(1));
+
+    // 取り消していない行は (accountId, noteId) で一意（design §8.2）。
+    await expectLater(
+      db
+          .into(db.pendingReactions)
+          .insert(
+            PendingReactionsCompanion.insert(
+              id: 'r1-dup',
+              accountId: 'a1',
+              noteId: 'note-1',
+              state: 'failed',
+              createdAt: 2,
+              updatedAt: 2,
+            ),
+          ),
+      throwsA(anything),
+    );
+
+    // 取り消した行は対象外なので、同じノートに積み直せる。
+    await (db.update(db.pendingReactions)..where((t) => t.id.equals('r1')))
+        .write(const PendingReactionsCompanion(state: Value('canceled')));
+    await db
+        .into(db.pendingReactions)
+        .insert(
+          PendingReactionsCompanion.insert(
+            id: 'r2',
+            accountId: 'a1',
+            noteId: 'note-1',
+            reaction: const Value('❤️'),
+            state: 'queued',
+            createdAt: 3,
+            updatedAt: 3,
+          ),
+        );
+    expect(await (db.select(db.pendingReactions)).get(), hasLength(2));
+
+    await (db.delete(db.accounts)..where((t) => t.id.equals('a1'))).go();
+    expect(await (db.select(db.pendingReactions)).get(), isEmpty);
     await db.close();
   });
 }

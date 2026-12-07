@@ -264,6 +264,55 @@ class CustomEmojis extends Table {
   String get tableName => 'custom_emojis';
 }
 
+/// まだ送っていないリアクション（design §8.2 / §9.10）。
+///
+/// 下書きとは別の表にし、Wi-Fi ゲートと送信順序だけを共有する。
+/// `(accountId, noteId)` は「取り消していない行」だけ一意。SQLite の部分索引は
+/// `@TableIndex` で `WHERE` を書けないので、索引はマイグレーション側の
+/// `customStatement` で作り、同じ組を畳むのは `ReactionService.enqueue`。
+@TableIndex(
+  name: 'pending_reactions_by_account',
+  columns: {#accountId, #state, #updatedAt},
+)
+@DataClassName('PendingReactionRow')
+class PendingReactions extends Table {
+  TextColumn get id => text()();
+  TextColumn get accountId =>
+      text().references(Accounts, #id, onDelete: KeyAction.cascade)();
+  TextColumn get noteId => text()();
+
+  /// `:name:` を含むリアクション。`remove` のときは null。
+  TextColumn get reaction => text().nullable()();
+
+  /// `add` | `replace` | `remove`（`ReactionOperation`）。
+  TextColumn get operation => text().withDefault(const Constant('add'))();
+
+  /// `queued` | `sending` | `sent` | `failed` | `blocked` | `canceled`。
+  TextColumn get state => text()();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+  IntColumn get attemptCount => integer().withDefault(const Constant(0))();
+  IntColumn get nextAttemptAt => integer().nullable()();
+  TextColumn get lastErrorCode => text().nullable()();
+  TextColumn get lastErrorMessage => text().nullable()();
+  IntColumn get sentAt => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  String get tableName => 'pending_reactions';
+}
+
+/// `(accountId, noteId)` を「取り消していない行」だけで一意にする部分索引。
+///
+/// Drift の `@TableIndex` は `WHERE` を表現できないため、注釈ではなく
+/// `customStatement` で作る（design §8.2）。新規作成と移行の両方で呼ぶ。
+const String pendingReactionsNoteIndex =
+    'CREATE UNIQUE INDEX IF NOT EXISTS pending_reactions_note '
+    'ON pending_reactions (account_id, note_id) '
+    "WHERE state != 'canceled'";
+
 @DriftDatabase(
   tables: [
     Accounts,
@@ -275,6 +324,7 @@ class CustomEmojis extends Table {
     NoteProbeStates,
     SeenNotes,
     CustomEmojis,
+    PendingReactions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -283,11 +333,15 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
+    onCreate: (m) async {
+      await m.createAll();
+      // createAll は @TableIndex までは作るが、部分索引は表現できない。
+      await customStatement(pendingReactionsNoteIndex);
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.createTable(drafts);
@@ -335,6 +389,12 @@ class AppDatabase extends _$AppDatabase {
       if (from < 7) {
         // カスタム絵文字のキャッシュ（リアクションの表示用）。
         await m.createTable(customEmojis);
+      }
+      if (from < 8) {
+        // リアクションの送信キュー（design §8.2 / §9.10）。
+        await m.createTable(pendingReactions);
+        await m.create(pendingReactionsByAccount);
+        await customStatement(pendingReactionsNoteIndex);
       }
     },
     beforeOpen: (details) async {

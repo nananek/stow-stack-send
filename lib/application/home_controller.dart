@@ -258,6 +258,25 @@ class HomeController extends ChangeNotifier {
     return saved;
   }
 
+  /// 返信の下書きを作る（design §8.1）。
+  ///
+  /// 通知から辿ったノートに返すときの入口。本文は空のまま、宛先だけ入れて
+  /// 一覧に積む（送信は通常の下書きと同じキュー）。
+  Future<DraftRow> createReplyDraft(String noteId) async {
+    final account = _current;
+    if (account == null) {
+      throw StateError('no account selected');
+    }
+    final saved = await _drafts.create(
+      accountId: account.id,
+      replyId: noteId,
+      visibility: _defaultVisibility,
+      localOnly: _defaultLocalOnly,
+    );
+    await load();
+    return saved;
+  }
+
   Future<void> deleteDraft(String id) async {
     await _drafts.delete(id);
     await load();
