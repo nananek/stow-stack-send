@@ -337,6 +337,25 @@ void main() {
     await w.db.close();
   });
 
+  test('返信の下書きは replyId を送り、成功で lastPostedAt が進む', () async {
+    final w = await makeWorld(wifi: true);
+    final draft = await w.drafts.create(
+      accountId: 'a1',
+      text: '返信です',
+      replyId: 'note-parent',
+    );
+    await w.sync.enqueue(draft.id);
+    await w.sync.drain();
+
+    final row = (await w.drafts.find(draft.id))!;
+    expect(row.state, DraftState.sent.wire);
+    expect(w.api.calls.single['replyId'], 'note-parent');
+    // 返信も notes/create。クールタイムの起点を進める（design §8.3）。
+    final account = (await w.accounts.find('a1'))!;
+    expect(account.lastPostedAt, w.clock.millisecondsSinceEpoch);
+    await w.db.close();
+  });
+
   test('5 回失敗で「送信できませんでした」を 1 通出す', () async {
     final w = await makeWorld(wifi: true);
     for (var i = 0; i < 5; i++) {

@@ -4,16 +4,19 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/reaction_service.dart';
 import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/domain/backoff.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/domain/instance_uri.dart';
 import 'package:stowstacksend/domain/network_gate.dart';
+import 'package:stowstacksend/domain/pending_reaction.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/media/image_compressor.dart';
 import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
+import 'package:stowstacksend/infrastructure/misskey/reaction_api.dart';
 import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
@@ -25,6 +28,9 @@ import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 /// 1 件ずつ、`updatedAt` の古い順に送る。前の送信から [sendInterval] 以上
 /// あける（連投でレート制限に当たらないため）。
 ///
+/// 下書きを先に片づけ、そのあとリアクションを流す（design §8.2）。
+/// リアクションは `lastPostedAt` を触らない（design §8.3）。
+///
 /// 写真は書きかけでは上げない。送信確定時（[enqueue] からの [drain]）にだけ
 /// `drive/files/create` を呼び、得た ID を即座に DB へ書き戻してから
 /// `notes/create` に渡す（design §3.4）。
@@ -35,6 +41,8 @@ class SyncOrchestrator extends ChangeNotifier {
     required NetworkGate gate,
     TokenStore? tokens,
     NoteCreateApi? api,
+    ReactionService? reactions,
+    ReactionApi? reactionApi,
     LocalNotifier? notifier,
     SettingsService? settings,
     DriveFileApi? fileApi,
@@ -50,6 +58,8 @@ class SyncOrchestrator extends ChangeNotifier {
     _gate = gate;
     _tokens = tokens ?? accounts.tokens;
     _api = api ?? MisskeyNoteApi();
+    _reactions = reactions ?? ReactionService(db: drafts.db);
+    _reactionApi = reactionApi ?? MisskeyReactionApi();
     _notifier = notifier;
     _settings = settings;
     _fileApi = fileApi ?? MisskeyDriveApi();
@@ -66,6 +76,8 @@ class SyncOrchestrator extends ChangeNotifier {
   late final NetworkGate _gate;
   late final TokenStore _tokens;
   late final NoteCreateApi _api;
+  late final ReactionService _reactions;
+  late final ReactionApi _reactionApi;
   LocalNotifier? _notifier;
   SettingsService? _settings;
   late final DriveFileApi _fileApi;
@@ -85,6 +97,9 @@ class SyncOrchestrator extends ChangeNotifier {
   /// いま送ってよい回線か。
   bool get wifiAvailable => _gate.isWifiAvailable;
 
+  /// リアクションのキュー。ピッカー UI はここから待ち件数と状態を読む。
+  ReactionService get reactionService => _reactions;
+
   /// 送信中の束があるか。
   bool get running => _drainFuture != null;
 
@@ -97,8 +112,14 @@ class SyncOrchestrator extends ChangeNotifier {
     }
     _started = true;
     await _drafts.recoverInterrupted();
+    // design §8.2: リアクションも送信中で落ちた行を戻す。
+    await _reactions.recoverInterrupted();
     // design §3.2: 送信済みは 30 日で消す。
     await _drafts.deleteSentBefore(
+      _now().subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+    );
+    // リアクションの送信済み・取り消しも同じだけ残す。
+    await _reactions.deleteFinishedBefore(
       _now().subtract(const Duration(days: 30)).millisecondsSinceEpoch,
     );
     _gateSubscription = _gate.changes.listen((available) {
@@ -140,6 +161,43 @@ class SyncOrchestrator extends ChangeNotifier {
     }
   }
 
+  /// リアクションの送信指示（design §8.2）。
+  ///
+  /// 同じノートへの指示は 1 行に畳まれる。Wi-Fi が無ければ `queued` のまま待つ。
+  Future<PendingReactionRow> enqueueReaction({
+    required String accountId,
+    required String noteId,
+    required ReactionOperation operation,
+    String? reaction,
+  }) async {
+    final row = await _reactions.enqueue(
+      accountId: accountId,
+      noteId: noteId,
+      operation: operation,
+      reaction: reaction,
+    );
+    _notify();
+    if (_gate.isWifiAvailable) {
+      unawaited(drain());
+    }
+    return row;
+  }
+
+  /// 失敗・再認証待ちのリアクションをやり直す。
+  Future<void> retryReaction(String id) async {
+    await _reactions.markQueued(id, resetAttempts: true);
+    _notify();
+    if (_gate.isWifiAvailable) {
+      unawaited(drain());
+    }
+  }
+
+  /// 取り消す。送信前なら送らない。
+  Future<void> cancelReaction(String id) async {
+    await _reactions.cancel(id);
+    _notify();
+  }
+
   /// キューを 1 巡流す。すでに流れていれば、その束の完了を待つ。
   ///
   /// 送信中に別の送信指示が入っても取りこぼさないよう、合図を立てて
@@ -171,27 +229,59 @@ class SyncOrchestrator extends ChangeNotifier {
 
   Future<void> _runDrain() async {
     _notify();
-    var attempted = 0;
+    var attempted = false;
     while (_gate.isWifiAvailable) {
       final draft = await _next();
       if (draft == null) {
         break;
       }
-      if (attempted > 0) {
+      if (attempted) {
         await _sleep(_sendInterval);
       }
       if (!_gate.isWifiAvailable) {
         break;
       }
       await _attempt(draft);
-      attempted++;
+      attempted = true;
+    }
+
+    // 下書きのあとにリアクション（design §8.2）。間隔は下書きと同じく
+    // [sendInterval]。直前が下書きでも 1 秒あける。
+    while (_gate.isWifiAvailable) {
+      final reaction = await _nextReaction();
+      if (reaction == null) {
+        break;
+      }
+      if (attempted) {
+        await _sleep(_sendInterval);
+      }
+      if (!_gate.isWifiAvailable) {
+        break;
+      }
+      await _attemptReaction(reaction);
+      attempted = true;
     }
     _notify();
   }
 
+  /// 下書き・リアクションのどちらかで止めているアカウント。
+  Future<Set<String>> _blockedAccounts() async {
+    final drafts = await _drafts.blockedAccountIds();
+    final reactions = await _reactions.blockedAccountIds();
+    return <String>{...drafts, ...reactions};
+  }
+
   Future<DraftRow?> _next() async {
-    final blocked = await _drafts.blockedAccountIds();
+    final blocked = await _blockedAccounts();
     return _drafts.nextQueued(
+      now: _now().millisecondsSinceEpoch,
+      excludedAccountIds: blocked,
+    );
+  }
+
+  Future<PendingReactionRow?> _nextReaction() async {
+    final blocked = await _blockedAccounts();
+    return _reactions.nextQueued(
       now: _now().millisecondsSinceEpoch,
       excludedAccountIds: blocked,
     );
@@ -275,6 +365,138 @@ class SyncOrchestrator extends ChangeNotifier {
       );
     }
     _notify();
+  }
+
+  /// リアクション 1 件を送る（design §8.2）。
+  ///
+  /// 成功しても通知しない。`lastPostedAt` も通知カーソルも触らない（§8.3）。
+  Future<void> _attemptReaction(PendingReactionRow row) async {
+    final account = await _accounts.find(row.accountId);
+    if (account == null) {
+      await _reactions.markFailed(
+        row.id,
+        attemptCount: row.attemptCount + 1,
+        errorCode: 'NO_ACCOUNT',
+        errorMessage: 'アカウントが見つかりません',
+      );
+      _notify();
+      return;
+    }
+
+    final token = await _tokens.read(account.tokenRef);
+    if (token == null || token.isEmpty) {
+      await _reactions.markBlocked(
+        row.id,
+        errorCode: 'NO_TOKEN',
+        errorMessage: '再認証が必要です',
+      );
+      _notify();
+      return;
+    }
+
+    final operation = ReactionOperation.fromWire(row.operation);
+    final reaction = row.reaction;
+    if (operation.requiresReaction && (reaction == null || reaction.isEmpty)) {
+      await _reactions.markFailed(
+        row.id,
+        attemptCount: row.attemptCount + 1,
+        errorCode: 'NO_REACTION',
+        errorMessage: 'リアクションがありません',
+      );
+      _notify();
+      return;
+    }
+
+    await _reactions.markSending(row.id, now: _now().millisecondsSinceEpoch);
+    _notify();
+
+    final base = instanceBaseUri(
+      account.host,
+      allowInsecureLocal: _allowInsecureLocal,
+    );
+
+    try {
+      switch (operation) {
+        case ReactionOperation.add:
+          await _reactionApi.create(
+            base: base,
+            token: token,
+            noteId: row.noteId,
+            reaction: reaction!,
+          );
+          break;
+        case ReactionOperation.remove:
+          await _reactionApi.delete(
+            base: base,
+            token: token,
+            noteId: row.noteId,
+          );
+          break;
+        case ReactionOperation.replace:
+          // delete の `NOT_REACTED` は API 側で成功扱い。delete が通っても
+          // create が失敗したら operation は replace のまま再試行する（§8.2）。
+          await _reactionApi.delete(
+            base: base,
+            token: token,
+            noteId: row.noteId,
+          );
+          await _reactionApi.create(
+            base: base,
+            token: token,
+            noteId: row.noteId,
+            reaction: reaction!,
+          );
+          break;
+      }
+      await _reactions.markSent(row.id, sentAt: _now().millisecondsSinceEpoch);
+      // リアクションの成功では lastPostedAt も通知カーソルも進めない（§8.3）。
+    } on ReactionFailure catch (e) {
+      await _handleReactionFailure(row, e);
+    } catch (e) {
+      // 想定外の例外。応答の有無が分からないので、再試行はしない。
+      await _reactions.markFailed(
+        row.id,
+        attemptCount: row.attemptCount + 1,
+        errorMessage: e.toString(),
+      );
+    }
+    _notify();
+  }
+
+  Future<void> _handleReactionFailure(
+    PendingReactionRow row,
+    ReactionFailure e,
+  ) async {
+    // 認証が通らない。アカウントのキューごと止める（design §8.2）。
+    if (e.isAuth) {
+      await _reactions.markBlocked(
+        row.id,
+        errorCode: e.code ?? 'HTTP_${e.statusCode}',
+        errorMessage: e.message,
+      );
+      return;
+    }
+
+    final attempts = row.attemptCount + 1;
+    if (!e.isRetryable || attempts >= maxSendAttempts) {
+      await _reactions.markFailed(
+        row.id,
+        attemptCount: attempts,
+        errorCode: e.code ?? (e.statusCode?.toString()),
+        errorMessage: e.message,
+      );
+      await _notifyReactionFailure(row, e.message);
+      return;
+    }
+
+    final wait = retryDelay(attempts, random: _random);
+    await _reactions.markRetry(
+      row.id,
+      attemptCount: attempts,
+      nextAttemptAt: _now().add(wait).millisecondsSinceEpoch,
+      errorCode: e.code ?? (e.statusCode?.toString()),
+      errorMessage: e.message,
+    );
   }
 
   /// まだ `driveFileId` が無い写真だけを上げ、ノートに付ける ID を順番どおり返す。
@@ -411,6 +633,29 @@ class SyncOrchestrator extends ChangeNotifier {
         channel: LocalNotificationChannel.stow,
         title: '送信できませんでした',
         body: excerpt.isEmpty ? reason : '$excerpt ・ $reason',
+        onlyAlertOnce: false,
+      ),
+    );
+  }
+
+  /// 恒久失敗（5 回失敗・直らないエラー）の 1 通（design §6.1「同期失敗」）。
+  Future<void> _notifyReactionFailure(
+    PendingReactionRow row,
+    String reason,
+  ) async {
+    final notifier = _notifier;
+    if (notifier == null) {
+      return;
+    }
+    if (!(await _settings?.draftStackEnabled() ?? true)) {
+      return;
+    }
+    await notifier.show(
+      LocalNotification(
+        id: NotificationIds.syncFailure,
+        channel: LocalNotificationChannel.stow,
+        title: 'リアクションできませんでした',
+        body: 'ノート ${row.noteId} ・ $reason',
         onlyAlertOnce: false,
       ),
     );
