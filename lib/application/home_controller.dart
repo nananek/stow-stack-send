@@ -31,6 +31,7 @@ class HomeController extends ChangeNotifier {
   List<AccountRow> _all = const [];
   AccountRow? _current;
   List<DraftRow> _draftsForCurrent = const [];
+  int _reactionCountForCurrent = 0;
   bool _loading = true;
   String? _error;
   DraftVisibility _defaultVisibility = DraftVisibility.public;
@@ -53,13 +54,15 @@ class HomeController extends ChangeNotifier {
   String? get error => _error;
 
   /// まだ送っていない下書きの件数（バナー用）。送信済みは数えない。
-  int get draftCount => _draftsForCurrent
-      .where((d) => d.state != DraftState.sent.wire)
-      .length;
+  int get draftCount =>
+      _draftsForCurrent.where((d) => d.state != DraftState.sent.wire).length;
 
   /// 送信待ちの件数（バナー用）。
   int get queuedCount =>
       _draftsForCurrent.where((d) => d.state == DraftState.queued.wire).length;
+
+  /// まだ送っていないリアクションの件数（バナー用。design §8.2）。
+  int get reactionCount => _reactionCountForCurrent;
 
   bool get wifiAvailable => _sync?.wifiAvailable ?? false;
 
@@ -139,6 +142,7 @@ class HomeController extends ChangeNotifier {
       if (_all.isEmpty) {
         _current = null;
         _draftsForCurrent = const [];
+        _reactionCountForCurrent = 0;
         _unreadNotificationCount = 0;
       } else {
         _current = _all.firstWhere(
@@ -146,6 +150,7 @@ class HomeController extends ChangeNotifier {
           orElse: () => _all.first,
         );
         _draftsForCurrent = await _drafts.listFor(_current!.id);
+        _reactionCountForCurrent = await _countPendingReactions(_current!.id);
         _unreadNotificationCount = await _countUnread(_current!.id);
       }
       _error = null;
@@ -172,6 +177,7 @@ class HomeController extends ChangeNotifier {
       do {
         _refreshAgain = false;
         _draftsForCurrent = await _drafts.listFor(current.id);
+        _reactionCountForCurrent = await _countPendingReactions(current.id);
       } while (_refreshAgain);
     } finally {
       _refreshing = false;
@@ -187,6 +193,15 @@ class HomeController extends ChangeNotifier {
     }
     _unreadNotificationCount = await _countUnread(current.id);
     notifyListeners();
+  }
+
+  /// まだ送っていないリアクションの行数。送信キューが無ければ 0。
+  Future<int> _countPendingReactions(String accountId) async {
+    final reactions = _sync?.reactionService;
+    if (reactions == null) {
+      return 0;
+    }
+    return reactions.countPending(accountId);
   }
 
   /// まだ表示していない通知の行数（`notifiedAt` が null）。

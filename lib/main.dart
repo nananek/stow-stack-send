@@ -83,12 +83,15 @@ Future<void> main() async {
     sync: sync,
     wifiAvailable: () => sync.wifiAvailable,
   );
+  final home = HomeController(accounts, drafts, settings: settings, sync: sync);
   final notificationDeps = NotificationScreenDeps(
     db: db,
     settings: settings,
     relations: relationCache,
     followUps: noteProbe,
     emojis: EmojiCache(db: db, allowInsecureLocal: kDebugMode),
+    sync: sync,
+    home: home,
   );
   try {
     await notifier.initialize(
@@ -111,7 +114,7 @@ Future<void> main() async {
     StowStackSendApp(
       navigatorKey: navigatorKey,
       notificationDeps: notificationDeps,
-      home: HomeController(accounts, drafts, settings: settings, sync: sync),
+      home: home,
       miAuth: miAuth,
     ),
   );

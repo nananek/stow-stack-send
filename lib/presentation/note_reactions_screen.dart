@@ -1,13 +1,18 @@
 import 'package:drift/drift.dart'
     show BooleanExpressionOperators, OrderingMode, OrderingTerm;
 import 'package:material_ui/material_ui.dart';
+import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/application/notification_inbox.dart';
 import 'package:stowstacksend/application/reaction_policy.dart';
+import 'package:stowstacksend/application/reaction_service.dart';
+import 'package:stowstacksend/domain/pending_reaction.dart';
 import 'package:stowstacksend/domain/relation.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
+import 'package:stowstacksend/presentation/compose_screen.dart';
 import 'package:stowstacksend/presentation/notifications_screen.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 import 'package:stowstacksend/presentation/widgets/reaction_emoji.dart';
+import 'package:stowstacksend/presentation/widgets/reaction_picker.dart';
 
 /// 1 つの自分のノートへの反応をまとめて見る画面（design §6.5）。
 ///
@@ -56,11 +61,61 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
   String? _myNoteContentWarning;
   String? _error;
 
+  /// このノートの保留中のリアクション（design §8.2）。1 ノート 1 行。
+  PendingReactionRow? _pending;
+
+  HomeController? get _home => widget.deps.home;
+
+  ReactionService get _reactionService =>
+      widget.deps.sync?.reactionService ?? ReactionService(db: widget.deps.db);
+
+  bool get _wifiAvailable => widget.deps.sync?.wifiAvailable ?? false;
+
   @override
   void initState() {
     super.initState();
     _load();
     _loadEmojis();
+    _loadPending();
+    widget.deps.sync?.addListener(_onSyncChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.deps.sync?.removeListener(_onSyncChanged);
+    super.dispose();
+  }
+
+  void _onSyncChanged() {
+    _loadPending();
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _loadPending() async {
+    try {
+      final row = await _reactionService.activeFor(
+        widget.account.id,
+        widget.myNoteId,
+      );
+      if (mounted) {
+        setState(() => _pending = row);
+      }
+    } catch (_) {
+      // 表示用の読み取り。失敗しても本文は出す。
+    }
+  }
+
+  /// いま付いている（積んでいる）リアクション。`remove` 待ちなら null。
+  String? get _pendingReaction {
+    final row = _pending;
+    if (row == null ||
+        ReactionOperation.fromWire(row.operation) == ReactionOperation.remove) {
+      return null;
+    }
+    final reaction = row.reaction;
+    return (reaction == null || reaction.isEmpty) ? null : reaction;
   }
 
   Future<void> _loadEmojis() async {
@@ -72,6 +127,96 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
     if (mounted) {
       setState(() => _emojiUrls = urls);
     }
+  }
+
+  /// ピッカーを開き、選ばれたリアクションを積む（design §8.2）。
+  Future<void> _openPicker() async {
+    final picked = await ReactionPicker.show(
+      context,
+      emojiUrls: _emojiUrls,
+      selected: _pendingReaction,
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    await _submitReaction(picked);
+  }
+
+  /// 未反応なら add、別のものなら replace、同じものなら remove。
+  Future<void> _submitReaction(String picked) async {
+    final current = _pendingReaction;
+    final ReactionOperation operation;
+    if (current == null) {
+      operation = ReactionOperation.add;
+    } else if (current == picked) {
+      operation = ReactionOperation.remove;
+    } else {
+      operation = ReactionOperation.replace;
+    }
+
+    final reaction = operation.requiresReaction ? picked : null;
+    final sync = widget.deps.sync;
+    if (sync != null) {
+      await sync.enqueueReaction(
+        accountId: widget.account.id,
+        noteId: widget.myNoteId,
+        operation: operation,
+        reaction: reaction,
+      );
+    } else {
+      await _reactionService.enqueue(
+        accountId: widget.account.id,
+        noteId: widget.myNoteId,
+        operation: operation,
+        reaction: reaction,
+      );
+    }
+    await _loadPending();
+  }
+
+  /// 返信の下書きを作り、編集画面を開く（design §8.1）。
+  ///
+  /// 保存して戻ったら通知一覧へ戻る。編集をやめただけならこの画面に残る。
+  Future<void> _reply() async {
+    final home = _home;
+    if (home == null) {
+      return;
+    }
+    final draft = await home.createReplyDraft(widget.myNoteId);
+    if (!mounted) {
+      return;
+    }
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => ComposeScreen(controller: home, draft: draft),
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    if (saved == true) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _retry(PendingReactionRow row) async {
+    final sync = widget.deps.sync;
+    if (sync != null) {
+      await sync.retryReaction(row.id);
+    } else {
+      await _reactionService.markQueued(row.id, resetAttempts: true);
+    }
+    await _loadPending();
+  }
+
+  Future<void> _cancel(PendingReactionRow row) async {
+    final sync = widget.deps.sync;
+    if (sync != null) {
+      await sync.cancelReaction(row.id);
+    } else {
+      await _reactionService.cancel(row.id);
+    }
+    await _loadPending();
   }
 
   Future<void> _load() async {
@@ -195,6 +340,18 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
       padding: const EdgeInsets.only(bottom: AppSpace.s6),
       children: [
         _MyNoteHeader(text: _myNoteText, contentWarning: _myNoteContentWarning),
+        _ReactionActions(
+          onReact: _openPicker,
+          onReply: _home == null ? null : _reply,
+        ),
+        if (_pending != null)
+          _PendingReactionTile(
+            row: _pending!,
+            wifiAvailable: _wifiAvailable,
+            emojiUrls: _emojiUrls,
+            onRetry: () => _retry(_pending!),
+            onCancel: () => _cancel(_pending!),
+          ),
         if (_interactions.isNotEmpty) const _SectionHeader('返信・引用'),
         for (final row in _interactions) _InteractionTile(row: row, now: now),
         if (_reactions.isNotEmpty || _hiddenCount > 0)
@@ -260,6 +417,151 @@ class _MyNoteHeader extends StatelessWidget {
               color: AppColors.foreground,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReactionActions extends StatelessWidget {
+  const _ReactionActions({required this.onReact, required this.onReply});
+
+  final VoidCallback onReact;
+  final VoidCallback? onReply;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.s2,
+        AppSpace.s1,
+        AppSpace.s4,
+        AppSpace.s1,
+      ),
+      child: Row(
+        children: [
+          TextButton.icon(
+            key: const Key('note-reaction-button'),
+            onPressed: onReact,
+            icon: const Icon(Icons.add_reaction_outlined, size: 20),
+            label: const Text('リアクション'),
+          ),
+          const SizedBox(width: AppSpace.s1),
+          TextButton.icon(
+            key: const Key('note-reply-button'),
+            onPressed: onReply,
+            icon: const Icon(Icons.reply_outlined, size: 20),
+            label: const Text('返信'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 保留中のリアクションの状態（design §8.2）。
+String reactionPendingLabel(
+  PendingReactionRow row, {
+  required bool wifiAvailable,
+}) {
+  final state = PendingReactionState.fromWire(row.state);
+  final removing =
+      ReactionOperation.fromWire(row.operation) == ReactionOperation.remove;
+  switch (state) {
+    case PendingReactionState.queued:
+      if (removing) {
+        return wifiAvailable ? '解除待ち（送信待ち）' : '解除待ち（Wi-Fi 待ち）';
+      }
+      return wifiAvailable ? '送信待ち' : 'Wi-Fi 待ち';
+    case PendingReactionState.sending:
+      return removing ? '解除中' : '送信中';
+    case PendingReactionState.failed:
+      return removing ? '解除できませんでした' : '失敗';
+    case PendingReactionState.blocked:
+      return '要再認証';
+    case PendingReactionState.sent:
+      return removing ? '解除済み' : '送信済み';
+    case PendingReactionState.canceled:
+      return '取り消し';
+  }
+}
+
+/// このノートに積んでいるリアクション 1 件。失敗なら再試行・取り消しを出す。
+class _PendingReactionTile extends StatelessWidget {
+  const _PendingReactionTile({
+    required this.row,
+    required this.wifiAvailable,
+    required this.onRetry,
+    required this.onCancel,
+    this.emojiUrls = const <String, String>{},
+  });
+
+  final PendingReactionRow row;
+  final bool wifiAvailable;
+  final Map<String, String> emojiUrls;
+  final VoidCallback onRetry;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = PendingReactionState.fromWire(row.state);
+    final removing =
+        ReactionOperation.fromWire(row.operation) == ReactionOperation.remove;
+    final actionable =
+        state == PendingReactionState.failed ||
+        state == PendingReactionState.blocked;
+    final reaction = row.reaction;
+    return Container(
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpace.s4,
+        vertical: AppSpace.s2,
+      ),
+      padding: const EdgeInsets.all(AppSpace.s3),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            removing ? 'リアクションの解除' : 'リアクション',
+            style: theme.textTheme.bodySmall?.copyWith(color: AppColors.muted),
+          ),
+          const SizedBox(height: AppSpace.s1),
+          Row(
+            children: [
+              if (reaction != null && reaction.isNotEmpty) ...[
+                ReactionEmoji(reaction: reaction, urls: emojiUrls, size: 18),
+                const SizedBox(width: AppSpace.s2),
+              ],
+              Flexible(
+                child: Text(
+                  reactionPendingLabel(row, wifiAvailable: wifiAvailable),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: actionable ? AppColors.danger : AppColors.foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (actionable)
+            Row(
+              children: [
+                TextButton(
+                  key: const Key('reaction-retry'),
+                  onPressed: onRetry,
+                  child: const Text('再試行'),
+                ),
+                TextButton(
+                  key: const Key('reaction-cancel'),
+                  onPressed: onCancel,
+                  child: const Text('取り消し'),
+                ),
+              ],
+            ),
         ],
       ),
     );
