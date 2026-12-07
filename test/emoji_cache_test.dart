@@ -13,10 +13,12 @@ class _FakeEmojiApi extends EmojiApi {
   final Map<String, String> emojis;
   final bool fail;
   int calls = 0;
+  String? lastToken;
 
   @override
-  Future<Map<String, String>> fetch(Uri base) async {
+  Future<Map<String, String>> fetch(Uri base, {String? token}) async {
     calls++;
+    lastToken = token;
     if (fail) {
       throw DioException(requestOptions: RequestOptions(path: '/api/emojis'));
     }
@@ -38,6 +40,46 @@ void main() {
     });
     expect(parsed['blobcat'], 'https://local/blobcat.png');
     expect(parsed['blobcat@remote.test'], 'https://remote/blobcat.png');
+  });
+
+  test('トークンがあれば認証付きで取りに行く', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final api = _FakeEmojiApi({'a': 'https://e/a.png'});
+    final cache = EmojiCache(
+      db: db,
+      api: api,
+      tokenFor: (host) async => host == 'example.test' ? 'tok-1' : null,
+    );
+
+    await cache.resolve('example.test');
+    expect(api.lastToken, 'tok-1');
+  });
+
+  test('取得に失敗した一覧は覚えない（次の呼び出しで取り直す）', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final api = _FakeEmojiApi(const {}, fail: true);
+    final cache = EmojiCache(db: db, api: api);
+
+    expect(await cache.resolve('example.test'), isEmpty);
+    expect(await cache.resolve('example.test'), isEmpty);
+    expect(api.calls, 2);
+  });
+
+  test('アカウントの host からは開発用の http でも繋げる', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final api = _FakeEmojiApi({'a': 'http://10.0.2.2:3000/emoji/a.png'});
+    final cache = EmojiCache(
+      db: db,
+      api: api,
+      allowInsecureLocal: true,
+    );
+
+    final resolved = await cache.resolve('10.0.2.2:3000');
+    expect(resolved, {'a': 'http://10.0.2.2:3000/emoji/a.png'});
+    expect(api.calls, 1);
   });
 
   test(':name: だけを短縮名として取り出す', () {

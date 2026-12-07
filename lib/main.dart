@@ -36,7 +36,19 @@ Future<void> main() async {
     allowInsecureLocal: kDebugMode,
   );
   final settings = SettingsService(db);
-  final emojis = EmojiCache(db: db, allowInsecureLocal: kDebugMode);
+  final emojis = EmojiCache(
+    db: db,
+    allowInsecureLocal: kDebugMode,
+    // `/api/emojis` を認証必須にしているインスタンスでも一覧を取れるようにする。
+    tokenFor: (host) async {
+      for (final account in await accounts.accounts()) {
+        if (account.host == host) {
+          return tokens.read(account.tokenRef);
+        }
+      }
+      return null;
+    },
+  );
   final drafts = DraftService(db: db);
   final notifier = FlutterLocalNotifier();
   final sync = SyncOrchestrator(

@@ -12,8 +12,13 @@ class EmojiCache {
     EmojiApi? api,
     DateTime Function()? now,
     this.allowInsecureLocal = false,
+    this.tokenFor,
   }) : _api = api ?? EmojiApi(),
        _now = now ?? DateTime.now;
+
+  /// その host のトークン。`/api/emojis` を認証必須にしている
+  /// インスタンスでも一覧を取れるようにするため。
+  final Future<String?> Function(String host)? tokenFor;
 
   /// キャッシュの寿命。
   static const Duration ttl = Duration(hours: 24);
@@ -60,15 +65,18 @@ class EmojiCache {
       return map;
     }
 
-    final base = parseInstanceUri(host, allowInsecureLocal: allowInsecureLocal);
-    if (base == null) {
+    // アカウント表の host は scheme を持たない。`parseInstanceUri` に渡すと
+    // 常に https を補うので、開発用の http（10.0.2.2 など）に繋がらない。
+    final base = instanceBaseUri(host, allowInsecureLocal: allowInsecureLocal);
+    if (base.host.isEmpty) {
       final map = {for (final row in rows) row.name: row.url};
       _memory[host] = map;
       return map;
     }
 
     try {
-      final fetched = await _api.fetch(base);
+      final token = await tokenFor?.call(host);
+      final fetched = await _api.fetch(base, token: token);
       final now = _now().millisecondsSinceEpoch;
       await db.transaction(() async {
         await (db.delete(db.customEmojis)..where((t) => t.host.equals(host)))
@@ -89,9 +97,9 @@ class EmojiCache {
       _memory[host] = fetched;
       return fetched;
     } catch (_) {
-      final map = {for (final row in rows) row.name: row.url};
-      _memory[host] = map;
-      return map;
+      // 失敗は覚えない。覚えると、そのセッションの間ずっと絵文字が出なくなる
+      // （オフラインで開いたあと繋がっても直らない）。
+      return {for (final row in rows) row.name: row.url};
     }
   }
 }
