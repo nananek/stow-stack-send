@@ -3,6 +3,7 @@ import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/theme.dart';
+import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
 
 class ComposeScreen extends StatefulWidget {
   const ComposeScreen({super.key, required this.controller, this.draft});
@@ -32,7 +33,7 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _visibility = draft == null
         ? widget.controller.defaultVisibility
         : DraftVisibility.fromWire(draft.visibility);
-    _localOnly = draft?.localOnly ?? false;
+    _localOnly = draft?.localOnly ?? widget.controller.defaultLocalOnly;
     _text.addListener(_onTextChanged);
     _cw.addListener(_onTextChanged);
   }
@@ -90,24 +91,24 @@ class _ComposeScreenState extends State<ComposeScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('CW'),
-            value: _cwEnabled,
-            onChanged: (value) => setState(() => _cwEnabled = value),
-          ),
-          if (_cwEnabled) ...[
-            TextField(
-              controller: _cw,
-              maxLines: 2,
-              minLines: 1,
-              decoration: const InputDecoration(
-                labelText: 'CW',
-                hintText: '内容の警告',
-                border: OutlineInputBorder(),
-              ),
+          if (widget.controller.current case final account?) ...[
+            Row(
+              children: [
+                AccountAvatar(account: account, radius: 14),
+                const SizedBox(width: AppSpace.s2),
+                Expanded(
+                  child: Text(
+                    '@${account.username}@${account.host}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: AppColors.muted),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.s4),
           ],
           TextField(
             controller: _text,
@@ -145,6 +146,25 @@ class _ComposeScreenState extends State<ComposeScreen> {
             value: _localOnly,
             onChanged: (value) => setState(() => _localOnly = value),
           ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('CW'),
+            value: _cwEnabled,
+            onChanged: (value) => setState(() => _cwEnabled = value),
+          ),
+          if (_cwEnabled) ...[
+            TextField(
+              controller: _cw,
+              maxLines: 2,
+              minLines: 1,
+              decoration: const InputDecoration(
+                labelText: 'CW',
+                hintText: '内容の警告',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: AppSpace.s2),
+          ],
           const SizedBox(height: AppSpace.s4),
           // design §3.5: notes/create に冪等キーがないので at-least-once。
           Text(

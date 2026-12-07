@@ -19,6 +19,12 @@ void main() {
     expect(await settings.defaultVisibility(), DraftVisibility.public);
   });
 
+  test('ローカル限定は既定でオフ、変えた値が残る', () async {
+    expect(await settings.defaultLocalOnly(), isFalse);
+    await settings.setDefaultLocalOnly(value: true);
+    expect(await settings.defaultLocalOnly(), isTrue);
+  });
+
   test('変えた値が残る', () async {
     await settings.setDefaultVisibility(DraftVisibility.followers);
     expect(await settings.defaultVisibility(), DraftVisibility.followers);

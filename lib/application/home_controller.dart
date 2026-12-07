@@ -31,6 +31,7 @@ class HomeController extends ChangeNotifier {
   bool _loading = true;
   String? _error;
   DraftVisibility _defaultVisibility = DraftVisibility.public;
+  bool _defaultLocalOnly = false;
   bool _refreshing = false;
   bool _refreshAgain = false;
 
@@ -52,12 +53,19 @@ class HomeController extends ChangeNotifier {
 
   /// 新しい下書きの初期値（設定画面で変える）。
   DraftVisibility get defaultVisibility => _defaultVisibility;
+  bool get defaultLocalOnly => _defaultLocalOnly;
 
   AccountService get accountService => _accounts;
 
   Future<void> setDefaultVisibility(DraftVisibility value) async {
     await settingsService?.setDefaultVisibility(value);
     _defaultVisibility = value;
+    notifyListeners();
+  }
+
+  Future<void> setDefaultLocalOnly({required bool value}) async {
+    await settingsService?.setDefaultLocalOnly(value: value);
+    _defaultLocalOnly = value;
     notifyListeners();
   }
   DraftService get draftService => _drafts;
@@ -75,6 +83,8 @@ class HomeController extends ChangeNotifier {
     try {
       _defaultVisibility =
           await settingsService?.defaultVisibility() ?? _defaultVisibility;
+      _defaultLocalOnly =
+          await settingsService?.defaultLocalOnly() ?? _defaultLocalOnly;
       _all = await _accounts.accounts();
       if (_all.isEmpty) {
         _current = null;

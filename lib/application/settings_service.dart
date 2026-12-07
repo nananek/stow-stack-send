@@ -18,6 +18,24 @@ class SettingsService {
     return DraftVisibility.fromWire(row?.defaultVisibility);
   }
 
+  Future<bool> defaultLocalOnly() async {
+    final row = await (_db.select(
+      _db.appSettings,
+    )..where((t) => t.id.equals(_rowId))).getSingleOrNull();
+    return row?.defaultLocalOnly ?? false;
+  }
+
+  Future<void> setDefaultLocalOnly({required bool value}) async {
+    await _db
+        .into(_db.appSettings)
+        .insertOnConflictUpdate(
+          AppSettingsCompanion.insert(
+            id: const Value(_rowId),
+            defaultLocalOnly: Value(value),
+          ),
+        );
+  }
+
   Future<void> setDefaultVisibility(DraftVisibility value) async {
     await _db
         .into(_db.appSettings)
