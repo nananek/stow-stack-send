@@ -117,6 +117,28 @@ class $AccountsTable extends Accounts
         type: DriftSqlType.int,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _lastPostedAtMeta = const VerificationMeta(
+    'lastPostedAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastPostedAt = GeneratedColumn<int>(
+    'last_posted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cooldownUntilMeta = const VerificationMeta(
+    'cooldownUntil',
+  );
+  @override
+  late final GeneratedColumn<int> cooldownUntil = GeneratedColumn<int>(
+    'cooldown_until',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -129,6 +151,8 @@ class $AccountsTable extends Accounts
     addedAt,
     isPrimary,
     lastNotificationFetchedAt,
+    lastPostedAt,
+    cooldownUntil,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -217,6 +241,24 @@ class $AccountsTable extends Accounts
         ),
       );
     }
+    if (data.containsKey('last_posted_at')) {
+      context.handle(
+        _lastPostedAtMeta,
+        lastPostedAt.isAcceptableOrUnknown(
+          data['last_posted_at']!,
+          _lastPostedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cooldown_until')) {
+      context.handle(
+        _cooldownUntilMeta,
+        cooldownUntil.isAcceptableOrUnknown(
+          data['cooldown_until']!,
+          _cooldownUntilMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -266,6 +308,14 @@ class $AccountsTable extends Accounts
         DriftSqlType.int,
         data['${effectivePrefix}last_notification_fetched_at'],
       ),
+      lastPostedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_posted_at'],
+      ),
+      cooldownUntil: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cooldown_until'],
+      ),
     );
   }
 
@@ -291,6 +341,14 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   /// 追加時に `now` を入れ、以降は取得が終わるたびに進める。null は
   /// 「まだ 1 度も取っていない」で、初回は `now` を入れて過去を遡らない。
   final int? lastNotificationFetchedAt;
+
+  /// 最後に投稿が成功した時刻（ms）。リアクションのクールタイムの起点
+  /// （design §6.2 / §9.3）。返信・引用など `notes/create` の成功でだけ進む。
+  final int? lastPostedAt;
+
+  /// `lastPostedAt + cooldown` のキャッシュ（design §9.3）。無くてもよい。
+  /// 値が入っていれば [lastPostedAt] より優先する。
+  final int? cooldownUntil;
   const AccountRow({
     required this.id,
     required this.host,
@@ -302,6 +360,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     required this.addedAt,
     required this.isPrimary,
     this.lastNotificationFetchedAt,
+    this.lastPostedAt,
+    this.cooldownUntil,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -323,6 +383,12 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       map['last_notification_fetched_at'] = Variable<int>(
         lastNotificationFetchedAt,
       );
+    }
+    if (!nullToAbsent || lastPostedAt != null) {
+      map['last_posted_at'] = Variable<int>(lastPostedAt);
+    }
+    if (!nullToAbsent || cooldownUntil != null) {
+      map['cooldown_until'] = Variable<int>(cooldownUntil);
     }
     return map;
   }
@@ -346,6 +412,12 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           lastNotificationFetchedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(lastNotificationFetchedAt),
+      lastPostedAt: lastPostedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastPostedAt),
+      cooldownUntil: cooldownUntil == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cooldownUntil),
     );
   }
 
@@ -367,6 +439,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       lastNotificationFetchedAt: serializer.fromJson<int?>(
         json['lastNotificationFetchedAt'],
       ),
+      lastPostedAt: serializer.fromJson<int?>(json['lastPostedAt']),
+      cooldownUntil: serializer.fromJson<int?>(json['cooldownUntil']),
     );
   }
   @override
@@ -385,6 +459,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       'lastNotificationFetchedAt': serializer.toJson<int?>(
         lastNotificationFetchedAt,
       ),
+      'lastPostedAt': serializer.toJson<int?>(lastPostedAt),
+      'cooldownUntil': serializer.toJson<int?>(cooldownUntil),
     };
   }
 
@@ -399,6 +475,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     int? addedAt,
     bool? isPrimary,
     Value<int?> lastNotificationFetchedAt = const Value.absent(),
+    Value<int?> lastPostedAt = const Value.absent(),
+    Value<int?> cooldownUntil = const Value.absent(),
   }) => AccountRow(
     id: id ?? this.id,
     host: host ?? this.host,
@@ -412,6 +490,10 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     lastNotificationFetchedAt: lastNotificationFetchedAt.present
         ? lastNotificationFetchedAt.value
         : this.lastNotificationFetchedAt,
+    lastPostedAt: lastPostedAt.present ? lastPostedAt.value : this.lastPostedAt,
+    cooldownUntil: cooldownUntil.present
+        ? cooldownUntil.value
+        : this.cooldownUntil,
   );
   AccountRow copyWithCompanion(AccountsCompanion data) {
     return AccountRow(
@@ -429,6 +511,12 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       lastNotificationFetchedAt: data.lastNotificationFetchedAt.present
           ? data.lastNotificationFetchedAt.value
           : this.lastNotificationFetchedAt,
+      lastPostedAt: data.lastPostedAt.present
+          ? data.lastPostedAt.value
+          : this.lastPostedAt,
+      cooldownUntil: data.cooldownUntil.present
+          ? data.cooldownUntil.value
+          : this.cooldownUntil,
     );
   }
 
@@ -444,7 +532,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           ..write('tokenRef: $tokenRef, ')
           ..write('addedAt: $addedAt, ')
           ..write('isPrimary: $isPrimary, ')
-          ..write('lastNotificationFetchedAt: $lastNotificationFetchedAt')
+          ..write('lastNotificationFetchedAt: $lastNotificationFetchedAt, ')
+          ..write('lastPostedAt: $lastPostedAt, ')
+          ..write('cooldownUntil: $cooldownUntil')
           ..write(')'))
         .toString();
   }
@@ -461,6 +551,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     addedAt,
     isPrimary,
     lastNotificationFetchedAt,
+    lastPostedAt,
+    cooldownUntil,
   );
   @override
   bool operator ==(Object other) =>
@@ -475,7 +567,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           other.tokenRef == this.tokenRef &&
           other.addedAt == this.addedAt &&
           other.isPrimary == this.isPrimary &&
-          other.lastNotificationFetchedAt == this.lastNotificationFetchedAt);
+          other.lastNotificationFetchedAt == this.lastNotificationFetchedAt &&
+          other.lastPostedAt == this.lastPostedAt &&
+          other.cooldownUntil == this.cooldownUntil);
 }
 
 class AccountsCompanion extends UpdateCompanion<AccountRow> {
@@ -489,6 +583,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
   final Value<int> addedAt;
   final Value<bool> isPrimary;
   final Value<int?> lastNotificationFetchedAt;
+  final Value<int?> lastPostedAt;
+  final Value<int?> cooldownUntil;
   final Value<int> rowid;
   const AccountsCompanion({
     this.id = const Value.absent(),
@@ -501,6 +597,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.addedAt = const Value.absent(),
     this.isPrimary = const Value.absent(),
     this.lastNotificationFetchedAt = const Value.absent(),
+    this.lastPostedAt = const Value.absent(),
+    this.cooldownUntil = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AccountsCompanion.insert({
@@ -514,6 +612,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     required int addedAt,
     this.isPrimary = const Value.absent(),
     this.lastNotificationFetchedAt = const Value.absent(),
+    this.lastPostedAt = const Value.absent(),
+    this.cooldownUntil = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        host = Value(host),
@@ -532,6 +632,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Expression<int>? addedAt,
     Expression<bool>? isPrimary,
     Expression<int>? lastNotificationFetchedAt,
+    Expression<int>? lastPostedAt,
+    Expression<int>? cooldownUntil,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -546,6 +648,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       if (isPrimary != null) 'is_primary': isPrimary,
       if (lastNotificationFetchedAt != null)
         'last_notification_fetched_at': lastNotificationFetchedAt,
+      if (lastPostedAt != null) 'last_posted_at': lastPostedAt,
+      if (cooldownUntil != null) 'cooldown_until': cooldownUntil,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -561,6 +665,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Value<int>? addedAt,
     Value<bool>? isPrimary,
     Value<int?>? lastNotificationFetchedAt,
+    Value<int?>? lastPostedAt,
+    Value<int?>? cooldownUntil,
     Value<int>? rowid,
   }) {
     return AccountsCompanion(
@@ -575,6 +681,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       isPrimary: isPrimary ?? this.isPrimary,
       lastNotificationFetchedAt:
           lastNotificationFetchedAt ?? this.lastNotificationFetchedAt,
+      lastPostedAt: lastPostedAt ?? this.lastPostedAt,
+      cooldownUntil: cooldownUntil ?? this.cooldownUntil,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -614,6 +722,12 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
         lastNotificationFetchedAt.value,
       );
     }
+    if (lastPostedAt.present) {
+      map['last_posted_at'] = Variable<int>(lastPostedAt.value);
+    }
+    if (cooldownUntil.present) {
+      map['cooldown_until'] = Variable<int>(cooldownUntil.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -633,6 +747,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
           ..write('addedAt: $addedAt, ')
           ..write('isPrimary: $isPrimary, ')
           ..write('lastNotificationFetchedAt: $lastNotificationFetchedAt, ')
+          ..write('lastPostedAt: $lastPostedAt, ')
+          ..write('cooldownUntil: $cooldownUntil, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1852,11 +1968,56 @@ class $AppSettingsTable extends AppSettings
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _reactionsEnabledMeta = const VerificationMeta(
+    'reactionsEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> reactionsEnabled = GeneratedColumn<bool>(
+    'reactions_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("reactions_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _reactionDisplayPolicyMeta =
+      const VerificationMeta('reactionDisplayPolicy');
+  @override
+  late final GeneratedColumn<String> reactionDisplayPolicy =
+      GeneratedColumn<String>(
+        'reaction_display_policy',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('mutual'),
+      );
+  static const VerificationMeta _draftStackEnabledMeta = const VerificationMeta(
+    'draftStackEnabled',
+  );
+  @override
+  late final GeneratedColumn<bool> draftStackEnabled = GeneratedColumn<bool>(
+    'draft_stack_enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("draft_stack_enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     defaultVisibility,
     defaultLocalOnly,
+    reactionsEnabled,
+    reactionDisplayPolicy,
+    draftStackEnabled,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1891,6 +2052,33 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('reactions_enabled')) {
+      context.handle(
+        _reactionsEnabledMeta,
+        reactionsEnabled.isAcceptableOrUnknown(
+          data['reactions_enabled']!,
+          _reactionsEnabledMeta,
+        ),
+      );
+    }
+    if (data.containsKey('reaction_display_policy')) {
+      context.handle(
+        _reactionDisplayPolicyMeta,
+        reactionDisplayPolicy.isAcceptableOrUnknown(
+          data['reaction_display_policy']!,
+          _reactionDisplayPolicyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('draft_stack_enabled')) {
+      context.handle(
+        _draftStackEnabledMeta,
+        draftStackEnabled.isAcceptableOrUnknown(
+          data['draft_stack_enabled']!,
+          _draftStackEnabledMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1912,6 +2100,18 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}default_local_only'],
       )!,
+      reactionsEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}reactions_enabled'],
+      )!,
+      reactionDisplayPolicy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reaction_display_policy'],
+      )!,
+      draftStackEnabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}draft_stack_enabled'],
+      )!,
     );
   }
 
@@ -1925,10 +2125,22 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
   final int id;
   final String defaultVisibility;
   final bool defaultLocalOnly;
+
+  /// 「リアクションと返信」の通知（design §6.1）。既定はオン。
+  final bool reactionsEnabled;
+
+  /// リアクションの表示ポリシー。`ReactionDisplayPolicy.wire`（design §6.3）。
+  final String reactionDisplayPolicy;
+
+  /// 下書きスタックの通知（design §6.1）。既定はオン。
+  final bool draftStackEnabled;
   const SettingsRow({
     required this.id,
     required this.defaultVisibility,
     required this.defaultLocalOnly,
+    required this.reactionsEnabled,
+    required this.reactionDisplayPolicy,
+    required this.draftStackEnabled,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1936,6 +2148,9 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     map['id'] = Variable<int>(id);
     map['default_visibility'] = Variable<String>(defaultVisibility);
     map['default_local_only'] = Variable<bool>(defaultLocalOnly);
+    map['reactions_enabled'] = Variable<bool>(reactionsEnabled);
+    map['reaction_display_policy'] = Variable<String>(reactionDisplayPolicy);
+    map['draft_stack_enabled'] = Variable<bool>(draftStackEnabled);
     return map;
   }
 
@@ -1944,6 +2159,9 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
       id: Value(id),
       defaultVisibility: Value(defaultVisibility),
       defaultLocalOnly: Value(defaultLocalOnly),
+      reactionsEnabled: Value(reactionsEnabled),
+      reactionDisplayPolicy: Value(reactionDisplayPolicy),
+      draftStackEnabled: Value(draftStackEnabled),
     );
   }
 
@@ -1956,6 +2174,11 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
       id: serializer.fromJson<int>(json['id']),
       defaultVisibility: serializer.fromJson<String>(json['defaultVisibility']),
       defaultLocalOnly: serializer.fromJson<bool>(json['defaultLocalOnly']),
+      reactionsEnabled: serializer.fromJson<bool>(json['reactionsEnabled']),
+      reactionDisplayPolicy: serializer.fromJson<String>(
+        json['reactionDisplayPolicy'],
+      ),
+      draftStackEnabled: serializer.fromJson<bool>(json['draftStackEnabled']),
     );
   }
   @override
@@ -1965,6 +2188,9 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
       'id': serializer.toJson<int>(id),
       'defaultVisibility': serializer.toJson<String>(defaultVisibility),
       'defaultLocalOnly': serializer.toJson<bool>(defaultLocalOnly),
+      'reactionsEnabled': serializer.toJson<bool>(reactionsEnabled),
+      'reactionDisplayPolicy': serializer.toJson<String>(reactionDisplayPolicy),
+      'draftStackEnabled': serializer.toJson<bool>(draftStackEnabled),
     };
   }
 
@@ -1972,10 +2198,16 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     int? id,
     String? defaultVisibility,
     bool? defaultLocalOnly,
+    bool? reactionsEnabled,
+    String? reactionDisplayPolicy,
+    bool? draftStackEnabled,
   }) => SettingsRow(
     id: id ?? this.id,
     defaultVisibility: defaultVisibility ?? this.defaultVisibility,
     defaultLocalOnly: defaultLocalOnly ?? this.defaultLocalOnly,
+    reactionsEnabled: reactionsEnabled ?? this.reactionsEnabled,
+    reactionDisplayPolicy: reactionDisplayPolicy ?? this.reactionDisplayPolicy,
+    draftStackEnabled: draftStackEnabled ?? this.draftStackEnabled,
   );
   SettingsRow copyWithCompanion(AppSettingsCompanion data) {
     return SettingsRow(
@@ -1986,6 +2218,15 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
       defaultLocalOnly: data.defaultLocalOnly.present
           ? data.defaultLocalOnly.value
           : this.defaultLocalOnly,
+      reactionsEnabled: data.reactionsEnabled.present
+          ? data.reactionsEnabled.value
+          : this.reactionsEnabled,
+      reactionDisplayPolicy: data.reactionDisplayPolicy.present
+          ? data.reactionDisplayPolicy.value
+          : this.reactionDisplayPolicy,
+      draftStackEnabled: data.draftStackEnabled.present
+          ? data.draftStackEnabled.value
+          : this.draftStackEnabled,
     );
   }
 
@@ -1994,45 +2235,74 @@ class SettingsRow extends DataClass implements Insertable<SettingsRow> {
     return (StringBuffer('SettingsRow(')
           ..write('id: $id, ')
           ..write('defaultVisibility: $defaultVisibility, ')
-          ..write('defaultLocalOnly: $defaultLocalOnly')
+          ..write('defaultLocalOnly: $defaultLocalOnly, ')
+          ..write('reactionsEnabled: $reactionsEnabled, ')
+          ..write('reactionDisplayPolicy: $reactionDisplayPolicy, ')
+          ..write('draftStackEnabled: $draftStackEnabled')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, defaultVisibility, defaultLocalOnly);
+  int get hashCode => Object.hash(
+    id,
+    defaultVisibility,
+    defaultLocalOnly,
+    reactionsEnabled,
+    reactionDisplayPolicy,
+    draftStackEnabled,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is SettingsRow &&
           other.id == this.id &&
           other.defaultVisibility == this.defaultVisibility &&
-          other.defaultLocalOnly == this.defaultLocalOnly);
+          other.defaultLocalOnly == this.defaultLocalOnly &&
+          other.reactionsEnabled == this.reactionsEnabled &&
+          other.reactionDisplayPolicy == this.reactionDisplayPolicy &&
+          other.draftStackEnabled == this.draftStackEnabled);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
   final Value<int> id;
   final Value<String> defaultVisibility;
   final Value<bool> defaultLocalOnly;
+  final Value<bool> reactionsEnabled;
+  final Value<String> reactionDisplayPolicy;
+  final Value<bool> draftStackEnabled;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.defaultVisibility = const Value.absent(),
     this.defaultLocalOnly = const Value.absent(),
+    this.reactionsEnabled = const Value.absent(),
+    this.reactionDisplayPolicy = const Value.absent(),
+    this.draftStackEnabled = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
     this.defaultVisibility = const Value.absent(),
     this.defaultLocalOnly = const Value.absent(),
+    this.reactionsEnabled = const Value.absent(),
+    this.reactionDisplayPolicy = const Value.absent(),
+    this.draftStackEnabled = const Value.absent(),
   });
   static Insertable<SettingsRow> custom({
     Expression<int>? id,
     Expression<String>? defaultVisibility,
     Expression<bool>? defaultLocalOnly,
+    Expression<bool>? reactionsEnabled,
+    Expression<String>? reactionDisplayPolicy,
+    Expression<bool>? draftStackEnabled,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (defaultVisibility != null) 'default_visibility': defaultVisibility,
       if (defaultLocalOnly != null) 'default_local_only': defaultLocalOnly,
+      if (reactionsEnabled != null) 'reactions_enabled': reactionsEnabled,
+      if (reactionDisplayPolicy != null)
+        'reaction_display_policy': reactionDisplayPolicy,
+      if (draftStackEnabled != null) 'draft_stack_enabled': draftStackEnabled,
     });
   }
 
@@ -2040,11 +2310,18 @@ class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
     Value<int>? id,
     Value<String>? defaultVisibility,
     Value<bool>? defaultLocalOnly,
+    Value<bool>? reactionsEnabled,
+    Value<String>? reactionDisplayPolicy,
+    Value<bool>? draftStackEnabled,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
       defaultVisibility: defaultVisibility ?? this.defaultVisibility,
       defaultLocalOnly: defaultLocalOnly ?? this.defaultLocalOnly,
+      reactionsEnabled: reactionsEnabled ?? this.reactionsEnabled,
+      reactionDisplayPolicy:
+          reactionDisplayPolicy ?? this.reactionDisplayPolicy,
+      draftStackEnabled: draftStackEnabled ?? this.draftStackEnabled,
     );
   }
 
@@ -2060,6 +2337,17 @@ class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
     if (defaultLocalOnly.present) {
       map['default_local_only'] = Variable<bool>(defaultLocalOnly.value);
     }
+    if (reactionsEnabled.present) {
+      map['reactions_enabled'] = Variable<bool>(reactionsEnabled.value);
+    }
+    if (reactionDisplayPolicy.present) {
+      map['reaction_display_policy'] = Variable<String>(
+        reactionDisplayPolicy.value,
+      );
+    }
+    if (draftStackEnabled.present) {
+      map['draft_stack_enabled'] = Variable<bool>(draftStackEnabled.value);
+    }
     return map;
   }
 
@@ -2068,7 +2356,10 @@ class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
     return (StringBuffer('AppSettingsCompanion(')
           ..write('id: $id, ')
           ..write('defaultVisibility: $defaultVisibility, ')
-          ..write('defaultLocalOnly: $defaultLocalOnly')
+          ..write('defaultLocalOnly: $defaultLocalOnly, ')
+          ..write('reactionsEnabled: $reactionsEnabled, ')
+          ..write('reactionDisplayPolicy: $reactionDisplayPolicy, ')
+          ..write('draftStackEnabled: $draftStackEnabled')
           ..write(')'))
         .toString();
   }
@@ -2196,6 +2487,17 @@ class $NotificationsTable extends Notifications
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _notifiedAtMeta = const VerificationMeta(
+    'notifiedAt',
+  );
+  @override
+  late final GeneratedColumn<int> notifiedAt = GeneratedColumn<int>(
+    'notified_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -2209,6 +2511,7 @@ class $NotificationsTable extends Notifications
     payloadJson,
     createdAt,
     fetchedAt,
+    notifiedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2305,6 +2608,12 @@ class $NotificationsTable extends Notifications
     } else if (isInserting) {
       context.missing(_fetchedAtMeta);
     }
+    if (data.containsKey('notified_at')) {
+      context.handle(
+        _notifiedAtMeta,
+        notifiedAt.isAcceptableOrUnknown(data['notified_at']!, _notifiedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -2358,6 +2667,10 @@ class $NotificationsTable extends Notifications
         DriftSqlType.int,
         data['${effectivePrefix}fetched_at'],
       )!,
+      notifiedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}notified_at'],
+      ),
     );
   }
 
@@ -2385,6 +2698,10 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
 
   /// 端末に取り込んだ時刻（ms）。
   final int fetchedAt;
+
+  /// 通知として出した時刻（ms）。null はまだ出していない（design §6.2）。
+  /// 同じノートの追加分は、これが null の行だけを見て次のポーリングで更新する。
+  final int? notifiedAt;
   const NotificationRow({
     required this.id,
     required this.accountId,
@@ -2397,6 +2714,7 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
     required this.payloadJson,
     required this.createdAt,
     required this.fetchedAt,
+    this.notifiedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2420,6 +2738,9 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
     map['payload_json'] = Variable<String>(payloadJson);
     map['created_at'] = Variable<int>(createdAt);
     map['fetched_at'] = Variable<int>(fetchedAt);
+    if (!nullToAbsent || notifiedAt != null) {
+      map['notified_at'] = Variable<int>(notifiedAt);
+    }
     return map;
   }
 
@@ -2444,6 +2765,9 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
       payloadJson: Value(payloadJson),
       createdAt: Value(createdAt),
       fetchedAt: Value(fetchedAt),
+      notifiedAt: notifiedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(notifiedAt),
     );
   }
 
@@ -2464,6 +2788,7 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
       payloadJson: serializer.fromJson<String>(json['payloadJson']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
+      notifiedAt: serializer.fromJson<int?>(json['notifiedAt']),
     );
   }
   @override
@@ -2481,6 +2806,7 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
       'payloadJson': serializer.toJson<String>(payloadJson),
       'createdAt': serializer.toJson<int>(createdAt),
       'fetchedAt': serializer.toJson<int>(fetchedAt),
+      'notifiedAt': serializer.toJson<int?>(notifiedAt),
     };
   }
 
@@ -2496,6 +2822,7 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
     String? payloadJson,
     int? createdAt,
     int? fetchedAt,
+    Value<int?> notifiedAt = const Value.absent(),
   }) => NotificationRow(
     id: id ?? this.id,
     accountId: accountId ?? this.accountId,
@@ -2508,6 +2835,7 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
     payloadJson: payloadJson ?? this.payloadJson,
     createdAt: createdAt ?? this.createdAt,
     fetchedAt: fetchedAt ?? this.fetchedAt,
+    notifiedAt: notifiedAt.present ? notifiedAt.value : this.notifiedAt,
   );
   NotificationRow copyWithCompanion(NotificationsCompanion data) {
     return NotificationRow(
@@ -2526,6 +2854,9 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
           : this.payloadJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+      notifiedAt: data.notifiedAt.present
+          ? data.notifiedAt.value
+          : this.notifiedAt,
     );
   }
 
@@ -2542,7 +2873,8 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
           ..write('reaction: $reaction, ')
           ..write('payloadJson: $payloadJson, ')
           ..write('createdAt: $createdAt, ')
-          ..write('fetchedAt: $fetchedAt')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('notifiedAt: $notifiedAt')
           ..write(')'))
         .toString();
   }
@@ -2560,6 +2892,7 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
     payloadJson,
     createdAt,
     fetchedAt,
+    notifiedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -2575,7 +2908,8 @@ class NotificationRow extends DataClass implements Insertable<NotificationRow> {
           other.reaction == this.reaction &&
           other.payloadJson == this.payloadJson &&
           other.createdAt == this.createdAt &&
-          other.fetchedAt == this.fetchedAt);
+          other.fetchedAt == this.fetchedAt &&
+          other.notifiedAt == this.notifiedAt);
 }
 
 class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
@@ -2590,6 +2924,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
   final Value<String> payloadJson;
   final Value<int> createdAt;
   final Value<int> fetchedAt;
+  final Value<int?> notifiedAt;
   final Value<int> rowid;
   const NotificationsCompanion({
     this.id = const Value.absent(),
@@ -2603,6 +2938,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
     this.payloadJson = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.fetchedAt = const Value.absent(),
+    this.notifiedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   NotificationsCompanion.insert({
@@ -2617,6 +2953,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
     required String payloadJson,
     required int createdAt,
     required int fetchedAt,
+    this.notifiedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        accountId = Value(accountId),
@@ -2637,6 +2974,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
     Expression<String>? payloadJson,
     Expression<int>? createdAt,
     Expression<int>? fetchedAt,
+    Expression<int>? notifiedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2651,6 +2989,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
       if (payloadJson != null) 'payload_json': payloadJson,
       if (createdAt != null) 'created_at': createdAt,
       if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (notifiedAt != null) 'notified_at': notifiedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2667,6 +3006,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
     Value<String>? payloadJson,
     Value<int>? createdAt,
     Value<int>? fetchedAt,
+    Value<int?>? notifiedAt,
     Value<int>? rowid,
   }) {
     return NotificationsCompanion(
@@ -2681,6 +3021,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
       payloadJson: payloadJson ?? this.payloadJson,
       createdAt: createdAt ?? this.createdAt,
       fetchedAt: fetchedAt ?? this.fetchedAt,
+      notifiedAt: notifiedAt ?? this.notifiedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2721,6 +3062,9 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
     if (fetchedAt.present) {
       map['fetched_at'] = Variable<int>(fetchedAt.value);
     }
+    if (notifiedAt.present) {
+      map['notified_at'] = Variable<int>(notifiedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2741,6 +3085,7 @@ class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
           ..write('payloadJson: $payloadJson, ')
           ..write('createdAt: $createdAt, ')
           ..write('fetchedAt: $fetchedAt, ')
+          ..write('notifiedAt: $notifiedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3232,6 +3577,397 @@ class RelationsCompanion extends UpdateCompanion<RelationRow> {
   }
 }
 
+class $NoteNotificationsTable extends NoteNotifications
+    with TableInfo<$NoteNotificationsTable, NoteNotificationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NoteNotificationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _myNoteIdMeta = const VerificationMeta(
+    'myNoteId',
+  );
+  @override
+  late final GeneratedColumn<String> myNoteId = GeneratedColumn<String>(
+    'my_note_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _androidIdMeta = const VerificationMeta(
+    'androidId',
+  );
+  @override
+  late final GeneratedColumn<int> androidId = GeneratedColumn<int>(
+    'android_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastNotifiedAtMeta = const VerificationMeta(
+    'lastNotifiedAt',
+  );
+  @override
+  late final GeneratedColumn<int> lastNotifiedAt = GeneratedColumn<int>(
+    'last_notified_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hiddenReactionCountMeta =
+      const VerificationMeta('hiddenReactionCount');
+  @override
+  late final GeneratedColumn<int> hiddenReactionCount = GeneratedColumn<int>(
+    'hidden_reaction_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    accountId,
+    myNoteId,
+    androidId,
+    lastNotifiedAt,
+    hiddenReactionCount,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'note_notifications';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NoteNotificationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('my_note_id')) {
+      context.handle(
+        _myNoteIdMeta,
+        myNoteId.isAcceptableOrUnknown(data['my_note_id']!, _myNoteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_myNoteIdMeta);
+    }
+    if (data.containsKey('android_id')) {
+      context.handle(
+        _androidIdMeta,
+        androidId.isAcceptableOrUnknown(data['android_id']!, _androidIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_androidIdMeta);
+    }
+    if (data.containsKey('last_notified_at')) {
+      context.handle(
+        _lastNotifiedAtMeta,
+        lastNotifiedAt.isAcceptableOrUnknown(
+          data['last_notified_at']!,
+          _lastNotifiedAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastNotifiedAtMeta);
+    }
+    if (data.containsKey('hidden_reaction_count')) {
+      context.handle(
+        _hiddenReactionCountMeta,
+        hiddenReactionCount.isAcceptableOrUnknown(
+          data['hidden_reaction_count']!,
+          _hiddenReactionCountMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountId, myNoteId};
+  @override
+  NoteNotificationRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NoteNotificationRow(
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      myNoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}my_note_id'],
+      )!,
+      androidId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}android_id'],
+      )!,
+      lastNotifiedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_notified_at'],
+      )!,
+      hiddenReactionCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}hidden_reaction_count'],
+      )!,
+    );
+  }
+
+  @override
+  $NoteNotificationsTable createAlias(String alias) {
+    return $NoteNotificationsTable(attachedDatabase, alias);
+  }
+}
+
+class NoteNotificationRow extends DataClass
+    implements Insertable<NoteNotificationRow> {
+  final String accountId;
+  final String myNoteId;
+  final int androidId;
+
+  /// 最後に通知を出した（更新した）時刻（ms）。
+  final int lastNotifiedAt;
+
+  /// 直近の通知で「非表示」と数えたリアクションの件数（design §6.3）。
+  final int hiddenReactionCount;
+  const NoteNotificationRow({
+    required this.accountId,
+    required this.myNoteId,
+    required this.androidId,
+    required this.lastNotifiedAt,
+    required this.hiddenReactionCount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_id'] = Variable<String>(accountId);
+    map['my_note_id'] = Variable<String>(myNoteId);
+    map['android_id'] = Variable<int>(androidId);
+    map['last_notified_at'] = Variable<int>(lastNotifiedAt);
+    map['hidden_reaction_count'] = Variable<int>(hiddenReactionCount);
+    return map;
+  }
+
+  NoteNotificationsCompanion toCompanion(bool nullToAbsent) {
+    return NoteNotificationsCompanion(
+      accountId: Value(accountId),
+      myNoteId: Value(myNoteId),
+      androidId: Value(androidId),
+      lastNotifiedAt: Value(lastNotifiedAt),
+      hiddenReactionCount: Value(hiddenReactionCount),
+    );
+  }
+
+  factory NoteNotificationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NoteNotificationRow(
+      accountId: serializer.fromJson<String>(json['accountId']),
+      myNoteId: serializer.fromJson<String>(json['myNoteId']),
+      androidId: serializer.fromJson<int>(json['androidId']),
+      lastNotifiedAt: serializer.fromJson<int>(json['lastNotifiedAt']),
+      hiddenReactionCount: serializer.fromJson<int>(
+        json['hiddenReactionCount'],
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountId': serializer.toJson<String>(accountId),
+      'myNoteId': serializer.toJson<String>(myNoteId),
+      'androidId': serializer.toJson<int>(androidId),
+      'lastNotifiedAt': serializer.toJson<int>(lastNotifiedAt),
+      'hiddenReactionCount': serializer.toJson<int>(hiddenReactionCount),
+    };
+  }
+
+  NoteNotificationRow copyWith({
+    String? accountId,
+    String? myNoteId,
+    int? androidId,
+    int? lastNotifiedAt,
+    int? hiddenReactionCount,
+  }) => NoteNotificationRow(
+    accountId: accountId ?? this.accountId,
+    myNoteId: myNoteId ?? this.myNoteId,
+    androidId: androidId ?? this.androidId,
+    lastNotifiedAt: lastNotifiedAt ?? this.lastNotifiedAt,
+    hiddenReactionCount: hiddenReactionCount ?? this.hiddenReactionCount,
+  );
+  NoteNotificationRow copyWithCompanion(NoteNotificationsCompanion data) {
+    return NoteNotificationRow(
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      myNoteId: data.myNoteId.present ? data.myNoteId.value : this.myNoteId,
+      androidId: data.androidId.present ? data.androidId.value : this.androidId,
+      lastNotifiedAt: data.lastNotifiedAt.present
+          ? data.lastNotifiedAt.value
+          : this.lastNotifiedAt,
+      hiddenReactionCount: data.hiddenReactionCount.present
+          ? data.hiddenReactionCount.value
+          : this.hiddenReactionCount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NoteNotificationRow(')
+          ..write('accountId: $accountId, ')
+          ..write('myNoteId: $myNoteId, ')
+          ..write('androidId: $androidId, ')
+          ..write('lastNotifiedAt: $lastNotifiedAt, ')
+          ..write('hiddenReactionCount: $hiddenReactionCount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    accountId,
+    myNoteId,
+    androidId,
+    lastNotifiedAt,
+    hiddenReactionCount,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NoteNotificationRow &&
+          other.accountId == this.accountId &&
+          other.myNoteId == this.myNoteId &&
+          other.androidId == this.androidId &&
+          other.lastNotifiedAt == this.lastNotifiedAt &&
+          other.hiddenReactionCount == this.hiddenReactionCount);
+}
+
+class NoteNotificationsCompanion extends UpdateCompanion<NoteNotificationRow> {
+  final Value<String> accountId;
+  final Value<String> myNoteId;
+  final Value<int> androidId;
+  final Value<int> lastNotifiedAt;
+  final Value<int> hiddenReactionCount;
+  final Value<int> rowid;
+  const NoteNotificationsCompanion({
+    this.accountId = const Value.absent(),
+    this.myNoteId = const Value.absent(),
+    this.androidId = const Value.absent(),
+    this.lastNotifiedAt = const Value.absent(),
+    this.hiddenReactionCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NoteNotificationsCompanion.insert({
+    required String accountId,
+    required String myNoteId,
+    required int androidId,
+    required int lastNotifiedAt,
+    this.hiddenReactionCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : accountId = Value(accountId),
+       myNoteId = Value(myNoteId),
+       androidId = Value(androidId),
+       lastNotifiedAt = Value(lastNotifiedAt);
+  static Insertable<NoteNotificationRow> custom({
+    Expression<String>? accountId,
+    Expression<String>? myNoteId,
+    Expression<int>? androidId,
+    Expression<int>? lastNotifiedAt,
+    Expression<int>? hiddenReactionCount,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (accountId != null) 'account_id': accountId,
+      if (myNoteId != null) 'my_note_id': myNoteId,
+      if (androidId != null) 'android_id': androidId,
+      if (lastNotifiedAt != null) 'last_notified_at': lastNotifiedAt,
+      if (hiddenReactionCount != null)
+        'hidden_reaction_count': hiddenReactionCount,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NoteNotificationsCompanion copyWith({
+    Value<String>? accountId,
+    Value<String>? myNoteId,
+    Value<int>? androidId,
+    Value<int>? lastNotifiedAt,
+    Value<int>? hiddenReactionCount,
+    Value<int>? rowid,
+  }) {
+    return NoteNotificationsCompanion(
+      accountId: accountId ?? this.accountId,
+      myNoteId: myNoteId ?? this.myNoteId,
+      androidId: androidId ?? this.androidId,
+      lastNotifiedAt: lastNotifiedAt ?? this.lastNotifiedAt,
+      hiddenReactionCount: hiddenReactionCount ?? this.hiddenReactionCount,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (myNoteId.present) {
+      map['my_note_id'] = Variable<String>(myNoteId.value);
+    }
+    if (androidId.present) {
+      map['android_id'] = Variable<int>(androidId.value);
+    }
+    if (lastNotifiedAt.present) {
+      map['last_notified_at'] = Variable<int>(lastNotifiedAt.value);
+    }
+    if (hiddenReactionCount.present) {
+      map['hidden_reaction_count'] = Variable<int>(hiddenReactionCount.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NoteNotificationsCompanion(')
+          ..write('accountId: $accountId, ')
+          ..write('myNoteId: $myNoteId, ')
+          ..write('androidId: $androidId, ')
+          ..write('lastNotifiedAt: $lastNotifiedAt, ')
+          ..write('hiddenReactionCount: $hiddenReactionCount, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3240,6 +3976,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final $NotificationsTable notifications = $NotificationsTable(this);
   late final $RelationsTable relations = $RelationsTable(this);
+  late final $NoteNotificationsTable noteNotifications =
+      $NoteNotificationsTable(this);
   late final Index draftsByAccount = Index(
     'drafts_by_account',
     'CREATE INDEX drafts_by_account ON drafts (account_id, updated_at)',
@@ -3252,6 +3990,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'notifications_by_note',
     'CREATE INDEX notifications_by_note ON notifications (account_id, my_note_id, created_at)',
   );
+  late final Index noteNotificationsAndroid = Index(
+    'note_notifications_android',
+    'CREATE UNIQUE INDEX note_notifications_android ON note_notifications (android_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3262,9 +4004,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     appSettings,
     notifications,
     relations,
+    noteNotifications,
     draftsByAccount,
     notificationsUnique,
     notificationsByNote,
+    noteNotificationsAndroid,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -3289,6 +4033,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       ),
       result: [TableUpdate('relations', kind: UpdateKind.delete)],
     ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('note_notifications', kind: UpdateKind.delete)],
+    ),
   ]);
 }
 
@@ -3303,6 +4054,8 @@ typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   required int addedAt,
   Value<bool> isPrimary,
   Value<int?> lastNotificationFetchedAt,
+  Value<int?> lastPostedAt,
+  Value<int?> cooldownUntil,
   Value<int> rowid,
 });
 typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
@@ -3316,6 +4069,8 @@ typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
   Value<int> addedAt,
   Value<bool> isPrimary,
   Value<int?> lastNotificationFetchedAt,
+  Value<int?> lastPostedAt,
+  Value<int?> cooldownUntil,
   Value<int> rowid,
 });
 
@@ -3373,6 +4128,27 @@ final class $$AccountsTableReferences
     ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_relationsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$NoteNotificationsTable, List<NoteNotificationRow>>
+  _noteNotificationsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.noteNotifications,
+        aliasName: 'accounts__id__note_notifications__account_id',
+      );
+
+  $$NoteNotificationsTableProcessedTableManager get noteNotificationsRefs {
+    final manager = $$NoteNotificationsTableTableManager(
+      $_db,
+      $_db.noteNotifications,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _noteNotificationsRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -3435,6 +4211,16 @@ class $$AccountsTableFilterComposer
 
   ColumnFilters<int> get lastNotificationFetchedAt => $composableBuilder(
     column: $table.lastNotificationFetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastPostedAt => $composableBuilder(
+    column: $table.lastPostedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cooldownUntil => $composableBuilder(
+    column: $table.cooldownUntil,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3512,6 +4298,31 @@ class $$AccountsTableFilterComposer
     );
     return f(composer);
   }
+
+  Expression<bool> noteNotificationsRefs(
+    Expression<bool> Function($$NoteNotificationsTableFilterComposer f) f,
+  ) {
+    final $$NoteNotificationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.noteNotifications,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NoteNotificationsTableFilterComposer(
+            $db: $db,
+            $table: $db.noteNotifications,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableOrderingComposer
@@ -3572,6 +4383,16 @@ class $$AccountsTableOrderingComposer
     column: $table.lastNotificationFetchedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get lastPostedAt => $composableBuilder(
+    column: $table.lastPostedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cooldownUntil => $composableBuilder(
+    column: $table.cooldownUntil,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AccountsTableAnnotationComposer
@@ -3614,6 +4435,16 @@ class $$AccountsTableAnnotationComposer
 
   GeneratedColumn<int> get lastNotificationFetchedAt => $composableBuilder(
     column: $table.lastNotificationFetchedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastPostedAt => $composableBuilder(
+    column: $table.lastPostedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get cooldownUntil => $composableBuilder(
+    column: $table.cooldownUntil,
     builder: (column) => column,
   );
 
@@ -3691,6 +4522,32 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> noteNotificationsRefs<T extends Object>(
+    Expression<T> Function($$NoteNotificationsTableAnnotationComposer a) f,
+  ) {
+    final $$NoteNotificationsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.noteNotifications,
+          getReferencedColumn: (t) => t.accountId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$NoteNotificationsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.noteNotifications,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -3710,6 +4567,7 @@ class $$AccountsTableTableManager
             bool draftsRefs,
             bool notificationsRefs,
             bool relationsRefs,
+            bool noteNotificationsRefs,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -3735,6 +4593,8 @@ class $$AccountsTableTableManager
                 Value<int> addedAt = const Value.absent(),
                 Value<bool> isPrimary = const Value.absent(),
                 Value<int?> lastNotificationFetchedAt = const Value.absent(),
+                Value<int?> lastPostedAt = const Value.absent(),
+                Value<int?> cooldownUntil = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AccountsCompanion(
                 id: id,
@@ -3747,6 +4607,8 @@ class $$AccountsTableTableManager
                 addedAt: addedAt,
                 isPrimary: isPrimary,
                 lastNotificationFetchedAt: lastNotificationFetchedAt,
+                lastPostedAt: lastPostedAt,
+                cooldownUntil: cooldownUntil,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3761,6 +4623,8 @@ class $$AccountsTableTableManager
                 required int addedAt,
                 Value<bool> isPrimary = const Value.absent(),
                 Value<int?> lastNotificationFetchedAt = const Value.absent(),
+                Value<int?> lastPostedAt = const Value.absent(),
+                Value<int?> cooldownUntil = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AccountsCompanion.insert(
                 id: id,
@@ -3773,6 +4637,8 @@ class $$AccountsTableTableManager
                 addedAt: addedAt,
                 isPrimary: isPrimary,
                 lastNotificationFetchedAt: lastNotificationFetchedAt,
+                lastPostedAt: lastPostedAt,
+                cooldownUntil: cooldownUntil,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3788,6 +4654,7 @@ class $$AccountsTableTableManager
                 draftsRefs = false,
                 notificationsRefs = false,
                 relationsRefs = false,
+                noteNotificationsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -3795,6 +4662,7 @@ class $$AccountsTableTableManager
                     if (draftsRefs) db.drafts,
                     if (notificationsRefs) db.notifications,
                     if (relationsRefs) db.relations,
+                    if (noteNotificationsRefs) db.noteNotifications,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -3859,6 +4727,26 @@ class $$AccountsTableTableManager
                           referencedColumn: 'account_id',
                           typedResults: items,
                         ),
+                      if (noteNotificationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          NoteNotificationRow,
+                          $NoteNotificationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._noteNotificationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).noteNotificationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -3883,6 +4771,7 @@ typedef $$AccountsTableProcessedTableManager =
         bool draftsRefs,
         bool notificationsRefs,
         bool relationsRefs,
+        bool noteNotificationsRefs,
       })
     >;
 typedef $$DraftsTableCreateCompanionBuilder = DraftsCompanion Function({
@@ -4521,12 +5410,18 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<int> id,
       Value<String> defaultVisibility,
       Value<bool> defaultLocalOnly,
+      Value<bool> reactionsEnabled,
+      Value<String> reactionDisplayPolicy,
+      Value<bool> draftStackEnabled,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
       Value<int> id,
       Value<String> defaultVisibility,
       Value<bool> defaultLocalOnly,
+      Value<bool> reactionsEnabled,
+      Value<String> reactionDisplayPolicy,
+      Value<bool> draftStackEnabled,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -4550,6 +5445,21 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<bool> get defaultLocalOnly => $composableBuilder(
     column: $table.defaultLocalOnly,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get reactionsEnabled => $composableBuilder(
+    column: $table.reactionsEnabled,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reactionDisplayPolicy => $composableBuilder(
+    column: $table.reactionDisplayPolicy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get draftStackEnabled => $composableBuilder(
+    column: $table.draftStackEnabled,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -4577,6 +5487,21 @@ class $$AppSettingsTableOrderingComposer
     column: $table.defaultLocalOnly,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get reactionsEnabled => $composableBuilder(
+    column: $table.reactionsEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reactionDisplayPolicy => $composableBuilder(
+    column: $table.reactionDisplayPolicy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get draftStackEnabled => $composableBuilder(
+    column: $table.draftStackEnabled,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -4598,6 +5523,21 @@ class $$AppSettingsTableAnnotationComposer
 
   GeneratedColumn<bool> get defaultLocalOnly => $composableBuilder(
     column: $table.defaultLocalOnly,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get reactionsEnabled => $composableBuilder(
+    column: $table.reactionsEnabled,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get reactionDisplayPolicy => $composableBuilder(
+    column: $table.reactionDisplayPolicy,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get draftStackEnabled => $composableBuilder(
+    column: $table.draftStackEnabled,
     builder: (column) => column,
   );
 }
@@ -4636,20 +5576,32 @@ class $$AppSettingsTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<String> defaultVisibility = const Value.absent(),
                 Value<bool> defaultLocalOnly = const Value.absent(),
+                Value<bool> reactionsEnabled = const Value.absent(),
+                Value<String> reactionDisplayPolicy = const Value.absent(),
+                Value<bool> draftStackEnabled = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 defaultVisibility: defaultVisibility,
                 defaultLocalOnly: defaultLocalOnly,
+                reactionsEnabled: reactionsEnabled,
+                reactionDisplayPolicy: reactionDisplayPolicy,
+                draftStackEnabled: draftStackEnabled,
               ),
           createCompanionCallback:
               ({
                 Value<int> id = const Value.absent(),
                 Value<String> defaultVisibility = const Value.absent(),
                 Value<bool> defaultLocalOnly = const Value.absent(),
+                Value<bool> reactionsEnabled = const Value.absent(),
+                Value<String> reactionDisplayPolicy = const Value.absent(),
+                Value<bool> draftStackEnabled = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 defaultVisibility: defaultVisibility,
                 defaultLocalOnly: defaultLocalOnly,
+                reactionsEnabled: reactionsEnabled,
+                reactionDisplayPolicy: reactionDisplayPolicy,
+                draftStackEnabled: draftStackEnabled,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -4698,6 +5650,7 @@ typedef $$NotificationsTableCreateCompanionBuilder =
       required String payloadJson,
       required int createdAt,
       required int fetchedAt,
+      Value<int?> notifiedAt,
       Value<int> rowid,
     });
 typedef $$NotificationsTableUpdateCompanionBuilder =
@@ -4713,6 +5666,7 @@ typedef $$NotificationsTableUpdateCompanionBuilder =
       Value<String> payloadJson,
       Value<int> createdAt,
       Value<int> fetchedAt,
+      Value<int?> notifiedAt,
       Value<int> rowid,
     });
 
@@ -4802,6 +5756,11 @@ class $$NotificationsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get notifiedAt => $composableBuilder(
+    column: $table.notifiedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$AccountsTableFilterComposer get accountId {
     final $$AccountsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -4885,6 +5844,11 @@ class $$NotificationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get notifiedAt => $composableBuilder(
+    column: $table.notifiedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$AccountsTableOrderingComposer get accountId {
     final $$AccountsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -4952,6 +5916,11 @@ class $$NotificationsTableAnnotationComposer
   GeneratedColumn<int> get fetchedAt =>
       $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
 
+  GeneratedColumn<int> get notifiedAt => $composableBuilder(
+    column: $table.notifiedAt,
+    builder: (column) => column,
+  );
+
   $$AccountsTableAnnotationComposer get accountId {
     final $$AccountsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -5015,6 +5984,7 @@ class $$NotificationsTableTableManager
                 Value<String> payloadJson = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> fetchedAt = const Value.absent(),
+                Value<int?> notifiedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => NotificationsCompanion(
                 id: id,
@@ -5028,6 +5998,7 @@ class $$NotificationsTableTableManager
                 payloadJson: payloadJson,
                 createdAt: createdAt,
                 fetchedAt: fetchedAt,
+                notifiedAt: notifiedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5043,6 +6014,7 @@ class $$NotificationsTableTableManager
                 required String payloadJson,
                 required int createdAt,
                 required int fetchedAt,
+                Value<int?> notifiedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => NotificationsCompanion.insert(
                 id: id,
@@ -5056,6 +6028,7 @@ class $$NotificationsTableTableManager
                 payloadJson: payloadJson,
                 createdAt: createdAt,
                 fetchedAt: fetchedAt,
+                notifiedAt: notifiedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -5480,6 +6453,341 @@ typedef $$RelationsTableProcessedTableManager =
       RelationRow,
       PrefetchHooks Function({bool accountId})
     >;
+typedef $$NoteNotificationsTableCreateCompanionBuilder =
+    NoteNotificationsCompanion Function({
+      required String accountId,
+      required String myNoteId,
+      required int androidId,
+      required int lastNotifiedAt,
+      Value<int> hiddenReactionCount,
+      Value<int> rowid,
+    });
+typedef $$NoteNotificationsTableUpdateCompanionBuilder =
+    NoteNotificationsCompanion Function({
+      Value<String> accountId,
+      Value<String> myNoteId,
+      Value<int> androidId,
+      Value<int> lastNotifiedAt,
+      Value<int> hiddenReactionCount,
+      Value<int> rowid,
+    });
+
+final class $$NoteNotificationsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $NoteNotificationsTable,
+          NoteNotificationRow
+        > {
+  $$NoteNotificationsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('note_notifications__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NoteNotificationsTableFilterComposer
+    extends Composer<_$AppDatabase, $NoteNotificationsTable> {
+  $$NoteNotificationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get myNoteId => $composableBuilder(
+    column: $table.myNoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get androidId => $composableBuilder(
+    column: $table.androidId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastNotifiedAt => $composableBuilder(
+    column: $table.lastNotifiedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get hiddenReactionCount => $composableBuilder(
+    column: $table.hiddenReactionCount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NoteNotificationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $NoteNotificationsTable> {
+  $$NoteNotificationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get myNoteId => $composableBuilder(
+    column: $table.myNoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get androidId => $composableBuilder(
+    column: $table.androidId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastNotifiedAt => $composableBuilder(
+    column: $table.lastNotifiedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get hiddenReactionCount => $composableBuilder(
+    column: $table.hiddenReactionCount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NoteNotificationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NoteNotificationsTable> {
+  $$NoteNotificationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get myNoteId =>
+      $composableBuilder(column: $table.myNoteId, builder: (column) => column);
+
+  GeneratedColumn<int> get androidId =>
+      $composableBuilder(column: $table.androidId, builder: (column) => column);
+
+  GeneratedColumn<int> get lastNotifiedAt => $composableBuilder(
+    column: $table.lastNotifiedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get hiddenReactionCount => $composableBuilder(
+    column: $table.hiddenReactionCount,
+    builder: (column) => column,
+  );
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NoteNotificationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NoteNotificationsTable,
+          NoteNotificationRow,
+          $$NoteNotificationsTableFilterComposer,
+          $$NoteNotificationsTableOrderingComposer,
+          $$NoteNotificationsTableAnnotationComposer,
+          $$NoteNotificationsTableCreateCompanionBuilder,
+          $$NoteNotificationsTableUpdateCompanionBuilder,
+          (NoteNotificationRow, $$NoteNotificationsTableReferences),
+          NoteNotificationRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$NoteNotificationsTableTableManager(
+    _$AppDatabase db,
+    $NoteNotificationsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NoteNotificationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NoteNotificationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NoteNotificationsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> accountId = const Value.absent(),
+                Value<String> myNoteId = const Value.absent(),
+                Value<int> androidId = const Value.absent(),
+                Value<int> lastNotifiedAt = const Value.absent(),
+                Value<int> hiddenReactionCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => NoteNotificationsCompanion(
+                accountId: accountId,
+                myNoteId: myNoteId,
+                androidId: androidId,
+                lastNotifiedAt: lastNotifiedAt,
+                hiddenReactionCount: hiddenReactionCount,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String accountId,
+                required String myNoteId,
+                required int androidId,
+                required int lastNotifiedAt,
+                Value<int> hiddenReactionCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => NoteNotificationsCompanion.insert(
+                accountId: accountId,
+                myNoteId: myNoteId,
+                androidId: androidId,
+                lastNotifiedAt: lastNotifiedAt,
+                hiddenReactionCount: hiddenReactionCount,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$NoteNotificationsTable, NoteNotificationRow>(
+                    table,
+                  ),
+                  $$NoteNotificationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$NoteNotificationsTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn: $$NoteNotificationsTableReferences
+                            ._accountIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NoteNotificationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NoteNotificationsTable,
+      NoteNotificationRow,
+      $$NoteNotificationsTableFilterComposer,
+      $$NoteNotificationsTableOrderingComposer,
+      $$NoteNotificationsTableAnnotationComposer,
+      $$NoteNotificationsTableCreateCompanionBuilder,
+      $$NoteNotificationsTableUpdateCompanionBuilder,
+      (NoteNotificationRow, $$NoteNotificationsTableReferences),
+      NoteNotificationRow,
+      PrefetchHooks Function({bool accountId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5494,4 +6802,6 @@ class $AppDatabaseManager {
       $$NotificationsTableTableManager(_db, _db.notifications);
   $$RelationsTableTableManager get relations =>
       $$RelationsTableTableManager(_db, _db.relations);
+  $$NoteNotificationsTableTableManager get noteNotifications =>
+      $$NoteNotificationsTableTableManager(_db, _db.noteNotifications);
 }

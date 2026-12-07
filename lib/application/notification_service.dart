@@ -60,13 +60,21 @@ class NotificationSyncSummary {
       'inserted: $inserted, discarded: $discarded)';
 }
 
+/// テストで差し替えられる取得の口。
+///
+/// [NotificationPresenter] やコーディネータは、取得の実装ではなくこの抽象に
+/// 依存する。本番では [NotificationService] が実装する。
+abstract class NotificationFetcher {
+  Future<NotificationSyncSummary> fetch(AccountRow account);
+}
+
 /// 通知の取得と保存（design §2.1 / §2.2 / §6.3）。
 ///
 /// `i/notifications` を時間カーソルで引き、`(accountId, notificationId)` の
 /// 一意制約で重複を落として `notifications` に入れる。表示ポリシーの判定は
 /// ここではしない（[filterReactions] の仕事）。非表示にしてもカーソルは進める
 /// ので、判定を後段に置いても取りこぼさない。
-class NotificationService {
+class NotificationService implements NotificationFetcher {
   NotificationService({
     required this.db,
     required this.tokens,
@@ -111,6 +119,7 @@ class NotificationService {
   ///
   /// 途中で失敗したら例外を投げ、カーソルは進めない。次の呼び出しは同じ
   /// 範囲をもう一度引き、一意制約が重複を落とす。
+  @override
   Future<NotificationSyncSummary> fetch(AccountRow account) async {
     final now = _now().millisecondsSinceEpoch;
     final token = await tokens.read(account.tokenRef);

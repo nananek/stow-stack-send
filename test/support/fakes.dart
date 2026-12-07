@@ -9,6 +9,7 @@ import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/notification_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/relation_api.dart';
+import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
 /// テスト用の回線判定。`set` で任意のタイミングで切り替える。
@@ -54,6 +55,28 @@ class MemoryTokenStore implements TokenStore {
 
   @override
   Future<void> delete(String ref) async => values.remove(ref);
+}
+
+/// 出した通知を覚えておく [LocalNotifier]。プラグインは触らない。
+class RecordingNotifier implements LocalNotifier {
+  final List<LocalNotification> shown = [];
+  final List<int> cancelled = [];
+  void Function(String? payload)? onTap;
+
+  @override
+  Future<void> initialize({void Function(String? payload)? onTap}) async {
+    this.onTap = onTap;
+  }
+
+  @override
+  Future<void> show(LocalNotification notification) async {
+    shown.add(notification);
+  }
+
+  @override
+  Future<void> cancel(int id) async {
+    cancelled.add(id);
+  }
 }
 
 /// `notes/create` のフェイク。
@@ -214,10 +237,14 @@ Map<String, dynamic> notificationJson({
   required String id,
   String type = 'reaction',
   String userId = 'u1',
+  String? username,
+  String? host,
   String? noteId,
   String? replyId,
   String? renoteId,
   String? reaction = '👍',
+  String? text,
+  String? cw,
   int createdAt = 1700000000000,
   String? createdAtIso,
 }) {
@@ -230,11 +257,17 @@ Map<String, dynamic> notificationJson({
           createdAt,
           isUtc: true,
         ).toIso8601String(),
-    'user': <String, dynamic>{'id': userId},
+    'user': <String, dynamic>{
+      'id': userId,
+      'username': ?username,
+      'host': ?host,
+    },
     'note': <String, dynamic>{
       'id': ?noteId,
       'replyId': ?replyId,
       'renoteId': ?renoteId,
+      'text': ?text,
+      'cw': ?cw,
     },
     'reaction': ?reaction,
   };
@@ -334,9 +367,7 @@ class FakeRelationApi implements RelationApi {
     if (error != null) {
       throw error;
     }
-    return [
-      for (final id in userIds) ?data[id],
-    ];
+    return [for (final id in userIds) ?data[id]];
   }
 }
 

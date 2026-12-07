@@ -25,6 +25,14 @@ class Accounts extends Table {
   /// 「まだ 1 度も取っていない」で、初回は `now` を入れて過去を遡らない。
   IntColumn get lastNotificationFetchedAt => integer().nullable()();
 
+  /// 最後に投稿が成功した時刻（ms）。リアクションのクールタイムの起点
+  /// （design §6.2 / §9.3）。返信・引用など `notes/create` の成功でだけ進む。
+  IntColumn get lastPostedAt => integer().nullable()();
+
+  /// `lastPostedAt + cooldown` のキャッシュ（design §9.3）。無くてもよい。
+  /// 値が入っていれば [lastPostedAt] より優先する。
+  IntColumn get cooldownUntil => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -80,6 +88,18 @@ class AppSettings extends Table {
   BoolColumn get defaultLocalOnly =>
       boolean().withDefault(const Constant(false))();
 
+  /// 「リアクションと返信」の通知（design §6.1）。既定はオン。
+  BoolColumn get reactionsEnabled =>
+      boolean().withDefault(const Constant(true))();
+
+  /// リアクションの表示ポリシー。`ReactionDisplayPolicy.wire`（design §6.3）。
+  TextColumn get reactionDisplayPolicy =>
+      text().withDefault(const Constant('mutual'))();
+
+  /// 下書きスタックの通知（design §6.1）。既定はオン。
+  BoolColumn get draftStackEnabled =>
+      boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column> get primaryKey => {id};
 
@@ -126,11 +146,45 @@ class Notifications extends Table {
   /// 端末に取り込んだ時刻（ms）。
   IntColumn get fetchedAt => integer()();
 
+  /// 通知として出した時刻（ms）。null はまだ出していない（design §6.2）。
+  /// 同じノートの追加分は、これが null の行だけを見て次のポーリングで更新する。
+  IntColumn get notifiedAt => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 
   @override
   String get tableName => 'notifications';
+}
+
+/// ノート単位の通知の状態（design §9.9）。
+///
+/// Android の通知 ID は 32bit なので、ハッシュではなくこの表で安定した ID を
+/// 払い出す。同じノートへの追加は同じ [androidId] の通知を更新する。
+@DataClassName('NoteNotificationRow')
+@TableIndex(
+  name: 'note_notifications_android',
+  columns: {#androidId},
+  unique: true,
+)
+class NoteNotifications extends Table {
+  TextColumn get accountId =>
+      text().references(Accounts, #id, onDelete: KeyAction.cascade)();
+  TextColumn get myNoteId => text()();
+  IntColumn get androidId => integer()();
+
+  /// 最後に通知を出した（更新した）時刻（ms）。
+  IntColumn get lastNotifiedAt => integer()();
+
+  /// 直近の通知で「非表示」と数えたリアクションの件数（design §6.3）。
+  IntColumn get hiddenReactionCount =>
+      integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {accountId, myNoteId};
+
+  @override
+  String get tableName => 'note_notifications';
 }
 
 /// 相手とのフォロー関係のキャッシュ（design §6.4 / §9.6）。TTL は 24 時間。
@@ -157,7 +211,14 @@ class Relations extends Table {
 }
 
 @DriftDatabase(
-  tables: [Accounts, Drafts, AppSettings, Notifications, Relations],
+  tables: [
+    Accounts,
+    Drafts,
+    AppSettings,
+    Notifications,
+    Relations,
+    NoteNotifications,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'stow_stack_send'));
@@ -165,7 +226,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -190,6 +251,24 @@ class AppDatabase extends _$AppDatabase {
         // createTable は索引までは作らない。@TableIndex ぶんを明示的に作る。
         await m.create(notificationsUnique);
         await m.create(notificationsByNote);
+      }
+      if (from == 4) {
+        // v4 で作った notifications に列を足す。v3 以前から来た場合は
+        // createTable が現在の定義（notifiedAt 込み）で作るので足さない。
+        await m.addColumn(notifications, notifications.notifiedAt);
+      }
+      if (from < 5) {
+        // クールタイムの起点（design §9.3）。
+        await m.addColumn(accounts, accounts.lastPostedAt);
+        await m.addColumn(accounts, accounts.cooldownUntil);
+        await m.createTable(noteNotifications);
+        await m.create(noteNotificationsAndroid);
+        if (from >= 3) {
+          // settings が既にある（v3 以降）。新しい列だけ足す。
+          await m.addColumn(appSettings, appSettings.reactionsEnabled);
+          await m.addColumn(appSettings, appSettings.reactionDisplayPolicy);
+          await m.addColumn(appSettings, appSettings.draftStackEnabled);
+        }
       }
     },
     beforeOpen: (details) async {

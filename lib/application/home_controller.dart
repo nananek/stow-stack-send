@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/reaction_policy.dart';
 import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/domain/draft.dart';
@@ -33,6 +34,11 @@ class HomeController extends ChangeNotifier {
   String? _error;
   DraftVisibility _defaultVisibility = DraftVisibility.public;
   bool _defaultLocalOnly = false;
+
+  /// 通知の設定（design §6.1 / §6.3）。
+  bool _reactionsEnabled = true;
+  ReactionDisplayPolicy _reactionDisplayPolicy = ReactionDisplayPolicy.mutual;
+  bool _draftStackEnabled = true;
   bool _refreshing = false;
   bool _refreshAgain = false;
 
@@ -46,15 +52,23 @@ class HomeController extends ChangeNotifier {
   int get draftCount => _draftsForCurrent.length;
 
   /// 送信待ちの件数（バナー用）。
-  int get queuedCount => _draftsForCurrent
-      .where((d) => d.state == DraftState.queued.wire)
-      .length;
+  int get queuedCount =>
+      _draftsForCurrent.where((d) => d.state == DraftState.queued.wire).length;
 
   bool get wifiAvailable => _sync?.wifiAvailable ?? false;
 
   /// 新しい下書きの初期値（設定画面で変える）。
   DraftVisibility get defaultVisibility => _defaultVisibility;
   bool get defaultLocalOnly => _defaultLocalOnly;
+
+  /// 「リアクションと返信」の通知（design §6.1）。
+  bool get reactionsEnabled => _reactionsEnabled;
+
+  /// リアクションを表示する相手（design §6.3）。
+  ReactionDisplayPolicy get reactionDisplayPolicy => _reactionDisplayPolicy;
+
+  /// 下書きスタックの通知（design §6.1）。
+  bool get draftStackEnabled => _draftStackEnabled;
 
   AccountService get accountService => _accounts;
 
@@ -69,6 +83,25 @@ class HomeController extends ChangeNotifier {
     _defaultLocalOnly = value;
     notifyListeners();
   }
+
+  Future<void> setReactionsEnabled({required bool value}) async {
+    await settingsService?.setReactionsEnabled(value: value);
+    _reactionsEnabled = value;
+    notifyListeners();
+  }
+
+  Future<void> setReactionDisplayPolicy(ReactionDisplayPolicy value) async {
+    await settingsService?.setReactionDisplayPolicy(value);
+    _reactionDisplayPolicy = value;
+    notifyListeners();
+  }
+
+  Future<void> setDraftStackEnabled({required bool value}) async {
+    await settingsService?.setDraftStackEnabled(value: value);
+    _draftStackEnabled = value;
+    notifyListeners();
+  }
+
   DraftService get draftService => _drafts;
   SyncOrchestrator? get sync => _sync;
 
@@ -86,6 +119,13 @@ class HomeController extends ChangeNotifier {
           await settingsService?.defaultVisibility() ?? _defaultVisibility;
       _defaultLocalOnly =
           await settingsService?.defaultLocalOnly() ?? _defaultLocalOnly;
+      _reactionsEnabled =
+          await settingsService?.reactionsEnabled() ?? _reactionsEnabled;
+      _reactionDisplayPolicy =
+          await settingsService?.reactionDisplayPolicy() ??
+          _reactionDisplayPolicy;
+      _draftStackEnabled =
+          await settingsService?.draftStackEnabled() ?? _draftStackEnabled;
       _all = await _accounts.accounts();
       if (_all.isEmpty) {
         _current = null;
