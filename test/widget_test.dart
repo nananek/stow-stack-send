@@ -49,6 +49,9 @@ void main() {
     await tester.pump();
 
     expect(find.text('アカウントがありません'), findsOneWidget);
+    // 切り替えボタンは既定のアイコン + 案内。
+    expect(find.text('ここを押してログイン…'), findsOneWidget);
+    expect(find.byIcon(Icons.person_outline), findsOneWidget);
     expect(find.text('アカウントを追加'), findsOneWidget);
   });
 

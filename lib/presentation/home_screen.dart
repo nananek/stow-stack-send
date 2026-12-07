@@ -125,30 +125,41 @@ class _HomeScreenState extends State<HomeScreen> {
     final current = controller.current;
     return Scaffold(
       appBar: AppBar(
-        title: InkWell(
-          onTap: controller.accounts.length > 1 ? _switchAccount : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (current != null) ...[
-                AccountAvatar(account: current, radius: 14),
-                const SizedBox(width: AppSpace.s2),
-              ],
-              // 長いハンドル（@user@sub.example）でもはみ出さないように。
-              Flexible(
-                child: Text(
-                  current == null
-                      ? 'Stow Stack Send'
-                      : '@${current.username}@${current.host}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+        // 切り替えはアイコンそのものを押す。未設定なら既定のアイコンと案内。
+        leading: current == null
+            ? IconButton(
+                onPressed: _openAccounts,
+                tooltip: 'ここを押してログイン',
+                icon: const Icon(Icons.person_outline, color: AppColors.muted),
+              )
+            : IconButton(
+                onPressed: _switchAccount,
+                tooltip: 'アカウントを切り替え',
+                icon: AccountAvatar(account: current, radius: 16),
+              ),
+        title: current == null
+            ? Text(
+                'ここを押してログイン…',
+                style: TextStyle(color: AppColors.muted),
+              )
+            : InkWell(
+                onTap: _switchAccount,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 長いハンドル（@user@sub.example）でもはみ出さないように。
+                    Flexible(
+                      child: Text(
+                        '@${current.username}@${current.host}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (controller.accounts.length > 1)
+                      const Icon(Icons.arrow_drop_down),
+                  ],
                 ),
               ),
-              if (controller.accounts.length > 1)
-                const Icon(Icons.arrow_drop_down),
-            ],
-          ),
-        ),
         actions: [
           IconButton(
             onPressed: _openSettings,
