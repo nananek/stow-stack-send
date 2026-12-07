@@ -48,8 +48,10 @@ class HomeController extends ChangeNotifier {
   bool get loading => _loading;
   String? get error => _error;
 
-  /// 下書きの件数（バナー用）。
-  int get draftCount => _draftsForCurrent.length;
+  /// まだ送っていない下書きの件数（バナー用）。送信済みは数えない。
+  int get draftCount => _draftsForCurrent
+      .where((d) => d.state != DraftState.sent.wire)
+      .length;
 
   /// 送信待ちの件数（バナー用）。
   int get queuedCount =>

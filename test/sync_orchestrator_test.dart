@@ -381,6 +381,54 @@ void main() {
     expect(last.lines.single, contains('2 件'));
     await w.db.close();
   });
+
+  test('送信済みが 30 日を過ぎたら消し、新しいものは残す', () async {
+    final w = await makeWorld(wifi: false);
+    final old = await w.drafts.create(accountId: 'a1', text: '古い送信済み');
+    final fresh = await w.drafts.create(accountId: 'a1', text: '新しい送信済み');
+    final local = await w.drafts.create(accountId: 'a1', text: '未送信');
+
+    final oldAt = w.clock.subtract(const Duration(days: 31)).millisecondsSinceEpoch;
+    final newAt = w.clock.subtract(const Duration(days: 3)).millisecondsSinceEpoch;
+    for (final (id, at) in [(old.id, oldAt), (fresh.id, newAt)]) {
+      await (w.db.update(w.db.drafts)..where((t) => t.id.equals(id))).write(
+        DraftsCompanion(
+          state: const Value('sent'),
+          sentAt: Value(at),
+        ),
+      );
+    }
+
+    final removed = await w.drafts.deleteSentBefore(
+      w.clock.subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+    );
+
+    expect(removed, 1);
+    expect(await w.drafts.find(old.id), isNull);
+    expect(await w.drafts.find(fresh.id), isNotNull);
+    expect(await w.drafts.find(local.id), isNotNull);
+    await w.db.close();
+  });
+
+  test('全部送ったら下書きの通知を取り下げる', () async {
+    final w = await makeWorld(wifi: false);
+    final draft = await w.drafts.create(accountId: 'a1', text: '1 件だけ');
+
+    await w.sync.start();
+    w.gate.set(true);
+    await pumpEventQueue();
+    expect(
+      w.notifier.shown.where((n) => n.id == NotificationIds.draftStack),
+      isNotEmpty,
+    );
+
+    await w.sync.enqueue(draft.id);
+    await w.sync.drain();
+
+    expect((await w.drafts.find(draft.id))!.state, DraftState.sent.wire);
+    expect(w.notifier.cancelled, contains(NotificationIds.draftStack));
+    await w.db.close();
+  });
 }
 
 Future<void> _setUpdatedAt(AppDatabase db, String id, int value) =>

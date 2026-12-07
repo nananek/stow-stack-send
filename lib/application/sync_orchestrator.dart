@@ -97,6 +97,10 @@ class SyncOrchestrator extends ChangeNotifier {
     }
     _started = true;
     await _drafts.recoverInterrupted();
+    // design §3.2: 送信済みは 30 日で消す。
+    await _drafts.deleteSentBefore(
+      _now().subtract(const Duration(days: 30)).millisecondsSinceEpoch,
+    );
     _gateSubscription = _gate.changes.listen((available) {
       _notify();
       if (available) {
@@ -250,6 +254,8 @@ class SyncOrchestrator extends ChangeNotifier {
       );
       // リアクション通知のクールタイムの起点（design §6.2）。
       await _accounts.markPosted(draft.accountId, at: sentAt);
+      // 送った分だけ「下書き N 件」を減らす（0 なら取り下げる）。
+      await _updateDraftStack();
     } on SendFailure catch (e) {
       await _handleFailure(draft, e);
     } on MediaCompressionException catch (e) {
@@ -361,7 +367,7 @@ class SyncOrchestrator extends ChangeNotifier {
     var queued = 0;
     final lines = <String>[];
     for (final account in accounts) {
-      final count = await _drafts.countFor(account.id);
+      final count = await _drafts.countPending(account.id);
       final waiting = await _drafts.countQueued(account.id);
       if (count == 0) {
         continue;
