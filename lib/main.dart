@@ -1,24 +1,32 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/app.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/application/notification_coordinator.dart';
+import 'package:stowstacksend/application/notification_presenter.dart';
+import 'package:stowstacksend/application/notification_service.dart';
+import 'package:stowstacksend/application/relation_cache.dart';
 import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/infrastructure/network/wifi_network_gate.dart';
+import 'package:stowstacksend/infrastructure/notify/flutter_local_notifier.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final db = AppDatabase();
   final miAuth = MiAuthClient();
+  final tokens = SecureTokenStore();
   final accounts = AccountService(
     db: db,
-    tokens: SecureTokenStore(),
+    tokens: tokens,
     miAuth: miAuth,
     allowInsecureLocal: kDebugMode,
   );
@@ -32,10 +40,47 @@ void main() {
     allowInsecureLocal: kDebugMode,
   );
 
+  // 通知はタップでアプリを前面に出すだけ。本文の組み立ては presenter の仕事。
+  final notifier = FlutterLocalNotifier();
+  try {
+    await notifier.initialize(onTap: (_) {});
+    // Android 13 以降の POST_NOTIFICATIONS。初回だけ聞かれる。
+    await notifier.requestPermission();
+  } catch (_) {
+    // 通知が使えない環境でも、下書きと送信は動かす。
+  }
+
+  final notificationService = NotificationService(
+    db: db,
+    tokens: tokens,
+    allowInsecureLocal: kDebugMode,
+  );
+  final relationCache = RelationCache(
+    db: db,
+    tokens: tokens,
+    allowInsecureLocal: kDebugMode,
+  );
+  final presenter = NotificationPresenter(
+    db: db,
+    settings: settings,
+    relations: relationCache,
+    notifier: notifier,
+  );
+  final coordinator = NotificationCoordinator(
+    db: db,
+    notifications: notificationService,
+    presenter: presenter,
+    sync: sync,
+    wifiAvailable: () => sync.wifiAvailable,
+  );
+
   runApp(
     StowStackSendApp(
       home: HomeController(accounts, drafts, settings: settings, sync: sync),
       miAuth: miAuth,
     ),
   );
+
+  // 起動時に保存済みを提示し、回線の復帰を待ち受ける（design §11.2）。
+  coordinator.start();
 }

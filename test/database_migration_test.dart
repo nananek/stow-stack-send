@@ -98,17 +98,21 @@ Future<void> insertNotification(
 }
 
 void main() {
-  test('schema 3 から 4 へ移行してもアカウントが残る', () async {
+  test('schema 3 から最新へ移行してもアカウントが残る', () async {
     final db = await openMigrated();
 
     final accounts = await (db.select(db.accounts)).get();
 
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
     expect(accounts, hasLength(1));
     expect(accounts.single.id, 'a1');
     expect(accounts.single.username, 'user1');
     // 既存行のカーソルは null。初回の取得で now が入る（design §2.1）。
     expect(accounts.single.lastNotificationFetchedAt, null);
+    // v5 で足したクールタイムの起点も null のまま。
+    expect(accounts.single.lastPostedAt, null);
+    expect(accounts.single.cooldownUntil, null);
+    expect(await (db.select(db.noteNotifications)).get(), isEmpty);
     await db.close();
   });
 

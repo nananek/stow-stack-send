@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/application/reaction_policy.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 
@@ -35,6 +36,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _pickReactionPolicy() async {
+    final current = widget.controller.reactionDisplayPolicy;
+    final picked = await showDialog<ReactionDisplayPolicy>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('リアクションを表示する相手'),
+        children: [
+          for (final policy in ReactionDisplayPolicy.values)
+            ListTile(
+              title: Text(policy.label),
+              trailing: policy == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.of(context).pop(policy),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) {
+      await widget.controller.setReactionDisplayPolicy(picked);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -56,6 +78,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: widget.controller.defaultLocalOnly,
               onChanged: (value) =>
                   widget.controller.setDefaultLocalOnly(value: value),
+            ),
+            const Divider(height: 1),
+            const _SectionHeader('通知'),
+            SwitchListTile(
+              title: const Text('リアクションと返信'),
+              subtitle: const Text('Wi-Fi が戻ったときに、自分のノートへの反応をまとめて知らせます'),
+              value: widget.controller.reactionsEnabled,
+              onChanged: (value) =>
+                  widget.controller.setReactionsEnabled(value: value),
+            ),
+            ListTile(
+              title: const Text('リアクションを表示する相手'),
+              subtitle: Text(widget.controller.reactionDisplayPolicy.label),
+              trailing: const Icon(Icons.chevron_right),
+              enabled: widget.controller.reactionsEnabled,
+              onTap: _pickReactionPolicy,
+            ),
+            SwitchListTile(
+              title: const Text('下書きスタックの通知'),
+              subtitle: const Text('Wi-Fi が戻ったときに、送信待ちの件数を知らせます'),
+              value: widget.controller.draftStackEnabled,
+              onChanged: (value) =>
+                  widget.controller.setDraftStackEnabled(value: value),
             ),
             const Divider(height: 1),
             const _SectionHeader('このアプリについて'),
@@ -86,9 +131,8 @@ class _SectionHeader extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: AppColors.muted,
-        ),
+        style: Theme.of(context).textTheme.labelLarge
+            ?.copyWith(color: AppColors.muted),
       ),
     );
   }

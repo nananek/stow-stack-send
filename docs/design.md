@@ -296,7 +296,8 @@ local --(送信指示 & Wi-Fi)--> queued --> sending --> sent
 
 - 返信・引用を先に、リアクションを後に並べる。
 - 返信・引用は最大 3 件、リアクションは最大 3 件。超過分は「and N more」。
-- CW 付きノートは、ロック画面では本文を出さず CW だけ出す。
+- CW 付きノートは、ロック画面では本文を出さず CW だけ出す。`flutter_local_notifications` 23 には
+  publicVersion 相当が無いため、CW 付きは通知の本文自体を CW だけにして出す。
 - ノートが削除されたら通知を取り消す。
 - 通知をタップしたら、そのノートの詳細（対象ノート＋自分のノート）を開く。アカウントはノートから確定するため、アカウント選択は挟まない。
 
@@ -509,27 +510,30 @@ sentNoteId?, createdAt, updatedAt, queuedAt?, sendingStartedAt?, sentAt?
 
 `specified` を選べるようにするなら `visibleUserIdsJson` を必須にする。
 
-### 9.3 accounts_state
+### 9.3 accounts（通知とクールタイムの状態）
+
+`accounts` に持つ（`accounts_state` は作らない。行数が同じで、JOIN が増えるだけのため）。
 
 ```text
-accountId, lastNotificationFetchedAt, lastNotificationId?, lastPostedAt, cooldownUntil?
+lastNotificationFetchedAt?, lastPostedAt?, cooldownUntil?
 ```
 
 `cooldownUntil` は `lastPostedAt + cooldown` のキャッシュ。なくてもよい。
 
-### 9.4 note_events
+### 9.4 notifications
 
 ```text
-id, accountId, notificationId, myNoteId, kind, -- reaction | reply | quote
-actorId, actorHost?, reaction?, childNoteId?,
-createdAt, visible, hiddenReason?, dismissed, fetchedAt
+id, accountId, notificationId, type,        -- reaction | reply | quote
+userId?, noteId?, myNoteId?, reaction?,
+payloadJson, createdAt, fetchedAt, notifiedAt?
 UNIQUE(accountId, notificationId)
+INDEX (accountId, myNoteId, createdAt)
 ```
 
-- `myNoteId`: reaction は `note.id`、reply は `note.replyId`、quote は `note.renoteId`。
-- `childNoteId`: reply / quote の `note.id`。
-- `visible`: reaction の表示ポリシー結果。reply / quote は true。
-- `hiddenReason`: `not_mutual` / `blocked` / `muted` など。
+- `myNoteId`: reaction は `note.id`、reply は `note.replyId`、quote は `note.renoteId`。取れない通知は保存しない。
+- `payloadJson`: `i/notifications` の 1 件をそのまま。本文・CW はここから読む。
+- `notifiedAt`: 通知を出した時刻（未通知は null）。再起動しても二重に出さない。
+- 表示ポリシー（`visible`）と非表示理由は列に持たず、提示のたびに `relations` とポリシーから決める（キャッシュの TTL で結果が変わるため）。
 
 ### 9.5 note_probe_state
 
@@ -543,11 +547,12 @@ PRIMARY KEY (accountId, myNoteId)
 ### 9.6 relations
 
 ```text
-accountId, targetId, isFollowing, isFollowed, isBlocking, isBlocked, isMuted, fetchedAt
-PRIMARY KEY (accountId, targetId)
+accountId, userId, isFollowing, isFollowed, isBlocking, isBlocked, cachedAt
+PRIMARY KEY (accountId, userId)
 ```
 
-TTL 24 時間。
+TTL 24 時間。`isMuted` は `users/relation` の応答に含まれないため持たない
+（ミュートはサーバーが通知のパック時に落とす。§2.3）。
 
 ### 9.7 note_cache
 
