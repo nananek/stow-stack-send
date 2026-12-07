@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
+import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/domain/backoff.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/domain/draft_media.dart';
@@ -13,6 +14,7 @@ import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/media/image_compressor.dart';
 import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
+import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
 /// 送信キューの進行（design §3.2〜§3.5, §11.3）。
@@ -33,6 +35,8 @@ class SyncOrchestrator extends ChangeNotifier {
     required NetworkGate gate,
     TokenStore? tokens,
     NoteCreateApi? api,
+    LocalNotifier? notifier,
+    SettingsService? settings,
     DriveFileApi? fileApi,
     ImageCompressor? compressor,
     bool allowInsecureLocal = false,
@@ -46,6 +50,8 @@ class SyncOrchestrator extends ChangeNotifier {
     _gate = gate;
     _tokens = tokens ?? accounts.tokens;
     _api = api ?? MisskeyNoteApi();
+    _notifier = notifier;
+    _settings = settings;
     _fileApi = fileApi ?? MisskeyDriveApi();
     _compressor = compressor ?? const FlutterImageCompressor();
     _allowInsecureLocal = allowInsecureLocal;
@@ -60,6 +66,8 @@ class SyncOrchestrator extends ChangeNotifier {
   late final NetworkGate _gate;
   late final TokenStore _tokens;
   late final NoteCreateApi _api;
+  LocalNotifier? _notifier;
+  SettingsService? _settings;
   late final DriveFileApi _fileApi;
   late final ImageCompressor _compressor;
   late final bool _allowInsecureLocal;
@@ -92,12 +100,14 @@ class SyncOrchestrator extends ChangeNotifier {
     _gateSubscription = _gate.changes.listen((available) {
       _notify();
       if (available) {
+        unawaited(_updateDraftStack());
         unawaited(drain());
       }
     });
     await _gate.start();
     _notify();
     if (_gate.isWifiAvailable) {
+      unawaited(_updateDraftStack());
       unawaited(drain());
     }
   }
@@ -232,11 +242,14 @@ class SyncOrchestrator extends ChangeNotifier {
         renoteId: draft.renoteId,
         fileIds: fileIds,
       );
+      final sentAt = _now().millisecondsSinceEpoch;
       await _drafts.markSent(
         draft.id,
         noteId: noteId,
-        sentAt: _now().millisecondsSinceEpoch,
+        sentAt: sentAt,
       );
+      // リアクション通知のクールタイムの起点（design §6.2）。
+      await _accounts.markPosted(draft.accountId, at: sentAt);
     } on SendFailure catch (e) {
       await _handleFailure(draft, e);
     } on MediaCompressionException catch (e) {
@@ -317,6 +330,7 @@ class SyncOrchestrator extends ChangeNotifier {
         errorCode: e.code ?? (e.statusCode?.toString()),
         errorMessage: e.message,
       );
+      await _notifySendFailure(draft, e.message);
       return;
     }
 
@@ -327,6 +341,72 @@ class SyncOrchestrator extends ChangeNotifier {
       nextAttemptAt: _now().add(wait).millisecondsSinceEpoch,
       errorCode: e.code ?? (e.statusCode?.toString()),
       errorMessage: e.message,
+    );
+  }
+
+  /// Wi-Fi が戻ったときの「下書き N 件（送信待ち M）」（design §6.1）。
+  ///
+  /// アカウント別に行を並べる。0 件なら取り下げる。
+  Future<void> _updateDraftStack() async {
+    final notifier = _notifier;
+    if (notifier == null) {
+      return;
+    }
+    if (!(await _settings?.draftStackEnabled() ?? true)) {
+      await notifier.cancel(NotificationIds.draftStack);
+      return;
+    }
+    final accounts = await _accounts.accounts();
+    var total = 0;
+    var queued = 0;
+    final lines = <String>[];
+    for (final account in accounts) {
+      final count = await _drafts.countFor(account.id);
+      final waiting = await _drafts.countQueued(account.id);
+      if (count == 0) {
+        continue;
+      }
+      total += count;
+      queued += waiting;
+      final suffix = waiting == 0 ? '$count 件' : '$count 件（送信待ち $waiting）';
+      lines.add('@${account.username}@${account.host}: $suffix');
+    }
+
+    if (total == 0) {
+      await notifier.cancel(NotificationIds.draftStack);
+      return;
+    }
+    await notifier.show(
+      LocalNotification(
+        id: NotificationIds.draftStack,
+        channel: LocalNotificationChannel.stow,
+        title: '下書き $total 件（送信待ち $queued）',
+        body: 'Wi-Fi が戻ったら送ります',
+        lines: lines,
+        onlyAlertOnce: true,
+      ),
+    );
+  }
+
+  /// 5 回失敗したときの 1 通（design §6.1「同期失敗」）。
+  Future<void> _notifySendFailure(DraftRow draft, String reason) async {
+    final notifier = _notifier;
+    if (notifier == null) {
+      return;
+    }
+    if (!(await _settings?.draftStackEnabled() ?? true)) {
+      return;
+    }
+    final head = draft.body.trim();
+    final excerpt = head.length <= 24 ? head : '${head.substring(0, 24)}…';
+    await notifier.show(
+      LocalNotification(
+        id: NotificationIds.syncFailure,
+        channel: LocalNotificationChannel.stow,
+        title: '送信できませんでした',
+        body: excerpt.isEmpty ? reason : '$excerpt ・ $reason',
+        onlyAlertOnce: false,
+      ),
     );
   }
 

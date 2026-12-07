@@ -32,16 +32,18 @@ Future<void> main() async {
   );
   final settings = SettingsService(db);
   final drafts = DraftService(db: db);
+  final notifier = FlutterLocalNotifier();
   final sync = SyncOrchestrator(
     drafts: drafts,
     accounts: accounts,
     gate: WifiNetworkGate(),
     // デバッグビルドだけ、ループバックへの平文 http を許す（M0 と同じ扱い）。
     allowInsecureLocal: kDebugMode,
+    notifier: notifier,
+    settings: settings,
   );
 
   // 通知はタップでアプリを前面に出すだけ。本文の組み立ては presenter の仕事。
-  final notifier = FlutterLocalNotifier();
   try {
     await notifier.initialize(onTap: (_) {});
     // Android 13 以降の POST_NOTIFICATIONS。初回だけ聞かれる。
