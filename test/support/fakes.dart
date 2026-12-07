@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:stowstacksend/domain/network_gate.dart';
@@ -465,6 +466,61 @@ class FakeNoteProbeApi implements NoteProbeApi {
     }
     return notesByUser[userId] ?? const <ProbeNote>[];
   }
+}
+
+/// `notifications` の 1 行を置く。[myNoteId] はノート単位のまとめ先。
+///
+/// [type] が `reaction` なら `payload.note` は自分のノート、`reply` / `quote`
+/// なら子ノートになる（design §2.2）。
+Future<void> seedNotificationRow(
+  AppDatabase db, {
+  required String id,
+  required String type,
+  required String myNoteId,
+  required int createdAt,
+  String accountId = 'a1',
+  String userId = 'u1',
+  String? username,
+  String? host,
+  String? text,
+  String? cw,
+  String? reaction = '👍',
+  int? notifiedAt,
+}) async {
+  final childNoteId = type == 'reaction' ? myNoteId : 'note-$id';
+  await db
+      .into(db.notifications)
+      .insert(
+        NotificationsCompanion.insert(
+          id: id,
+          accountId: accountId,
+          notificationId: id,
+          type: type,
+          userId: Value(userId),
+          noteId: Value(childNoteId),
+          myNoteId: Value(myNoteId),
+          reaction: Value(reaction),
+          payloadJson: jsonEncode(
+            notificationJson(
+              id: id,
+              type: type,
+              userId: userId,
+              username: username,
+              host: host,
+              noteId: childNoteId,
+              replyId: type == 'reply' ? myNoteId : null,
+              renoteId: type == 'quote' ? myNoteId : null,
+              reaction: reaction,
+              text: text,
+              cw: cw,
+              createdAt: createdAt,
+            ),
+          ),
+          createdAt: createdAt,
+          fetchedAt: createdAt,
+          notifiedAt: Value(notifiedAt),
+        ),
+      );
 }
 
 /// 関係キャッシュの 1 行を直接置く。

@@ -7,7 +7,6 @@ import 'package:stowstacksend/application/reaction_policy.dart';
 import 'package:stowstacksend/application/relation_cache.dart';
 import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/domain/notification_text.dart';
-import 'package:stowstacksend/domain/relation.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/notify/local_notifier.dart';
 
@@ -226,7 +225,7 @@ class NotificationPresenter {
     for (final row in filtered.visible) {
       final event = _eventOf(
         row,
-        relationLabel: _relationLabel(
+        relationLabel: relationLabel(
           row.userId == null ? null : resolved[row.userId],
         ),
         followUp: probed?.hitFor(row.userId),
@@ -303,22 +302,6 @@ class NotificationPresenter {
       default:
         return null;
     }
-  }
-
-  String? _relationLabel(RelationSnapshot? relation) {
-    if (relation == null) {
-      return null;
-    }
-    if (relation.isMutual) {
-      return '相互フォロー';
-    }
-    if (relation.isFollowing) {
-      return 'フォロー中';
-    }
-    if (relation.isFollowed) {
-      return 'フォロワー';
-    }
-    return null;
   }
 
   Map<String, dynamic>? _payload(NotificationRow row) {

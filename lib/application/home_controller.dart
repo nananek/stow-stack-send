@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drift/drift.dart' show BooleanExpressionOperators, countAll;
 import 'package:flutter/foundation.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
@@ -42,6 +43,9 @@ class HomeController extends ChangeNotifier {
   bool _refreshing = false;
   bool _refreshAgain = false;
 
+  /// まだ表示していない通知の件数（ホームのベルのバッジ。design §6.1）。
+  int _unreadNotificationCount = 0;
+
   List<AccountRow> get accounts => _all;
   AccountRow? get current => _current;
   List<DraftRow> get drafts => _draftsForCurrent;
@@ -71,6 +75,9 @@ class HomeController extends ChangeNotifier {
 
   /// 下書きスタックの通知（design §6.1）。
   bool get draftStackEnabled => _draftStackEnabled;
+
+  /// ホームのベルに出す未提示の件数（design §6.1）。
+  int get unreadNotificationCount => _unreadNotificationCount;
 
   AccountService get accountService => _accounts;
 
@@ -132,12 +139,14 @@ class HomeController extends ChangeNotifier {
       if (_all.isEmpty) {
         _current = null;
         _draftsForCurrent = const [];
+        _unreadNotificationCount = 0;
       } else {
         _current = _all.firstWhere(
           (a) => a.isPrimary,
           orElse: () => _all.first,
         );
         _draftsForCurrent = await _drafts.listFor(_current!.id);
+        _unreadNotificationCount = await _countUnread(_current!.id);
       }
       _error = null;
     } catch (e) {
@@ -168,6 +177,30 @@ class HomeController extends ChangeNotifier {
       _refreshing = false;
     }
     notifyListeners();
+  }
+
+  /// ベルのバッジだけ引き直す。通知一覧から戻ったときに呼ぶ。
+  Future<void> refreshNotificationBadge() async {
+    final current = _current;
+    if (current == null) {
+      return;
+    }
+    _unreadNotificationCount = await _countUnread(current.id);
+    notifyListeners();
+  }
+
+  /// まだ表示していない通知の行数（`notifiedAt` が null）。
+  Future<int> _countUnread(String accountId) async {
+    final db = _accounts.db;
+    final count = countAll();
+    final query = db.selectOnly(db.notifications)
+      ..addColumns([count])
+      ..where(
+        db.notifications.accountId.equals(accountId) &
+            db.notifications.notifiedAt.isNull(),
+      );
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
   }
 
   void _onSyncChanged() {

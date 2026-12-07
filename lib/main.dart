@@ -19,10 +19,12 @@ import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/infrastructure/network/wifi_network_gate.dart';
 import 'package:stowstacksend/infrastructure/notify/flutter_local_notifier.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
+import 'package:stowstacksend/presentation/notifications_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  final navigatorKey = GlobalKey<NavigatorState>();
   final db = AppDatabase();
   final miAuth = MiAuthClient();
   final tokens = SecureTokenStore();
@@ -45,13 +47,9 @@ Future<void> main() async {
     settings: settings,
   );
 
-  // 通知はタップでアプリを前面に出すだけ。本文の組み立ては presenter の仕事。
-  try {
-    await notifier.initialize(onTap: (_) {});
-  } catch (_) {
-    // 通知が使えない環境でも、下書きと送信は動かす。
-  }
-
+  // 通知はタップで該当ノートの詳細を開く（design §6.5）。payload は myNoteId。
+  // TODO(M7+): アプリが終了した状態からの起動（getNotificationAppLaunchDetails）
+  // はまだ拾っていない。起動後はホームが開く。
   final notificationService = NotificationService(
     db: db,
     tokens: tokens,
@@ -84,9 +82,33 @@ Future<void> main() async {
     sync: sync,
     wifiAvailable: () => sync.wifiAvailable,
   );
+  final notificationDeps = NotificationScreenDeps(
+    db: db,
+    settings: settings,
+    relations: relationCache,
+    followUps: noteProbe,
+  );
+  try {
+    await notifier.initialize(
+      onTap: (payload) {
+        final navigator = navigatorKey.currentState;
+        if (navigator == null) {
+          // 画面がまだ無い。起動は通常どおり進む。
+          return;
+        }
+        unawaited(
+          openNotificationFromPayload(navigator, notificationDeps, payload),
+        );
+      },
+    );
+  } catch (_) {
+    // 通知が使えない環境でも、下書きと送信は動かす。
+  }
 
   runApp(
     StowStackSendApp(
+      navigatorKey: navigatorKey,
+      notificationDeps: notificationDeps,
       home: HomeController(accounts, drafts, settings: settings, sync: sync),
       miAuth: miAuth,
     ),
