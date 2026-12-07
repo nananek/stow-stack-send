@@ -6,19 +6,26 @@ import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/domain/backoff.dart';
 import 'package:stowstacksend/domain/draft.dart';
+import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/domain/instance_uri.dart';
 import 'package:stowstacksend/domain/network_gate.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
+import 'package:stowstacksend/infrastructure/media/image_compressor.dart';
+import 'package:stowstacksend/infrastructure/misskey/drive_api.dart';
 import 'package:stowstacksend/infrastructure/misskey/note_api.dart';
 import 'package:stowstacksend/infrastructure/secure/token_store.dart';
 
-/// 送信キューの進行（design §3.2〜§3.5）。
+/// 送信キューの進行（design §3.2〜§3.5, §11.3）。
 ///
 /// 前提は [NetworkGate] が true のときだけ。回線が細いときは何もせず、
 /// 復帰の通知で [drain] を 1 回流す。
 ///
 /// 1 件ずつ、`updatedAt` の古い順に送る。前の送信から [sendInterval] 以上
 /// あける（連投でレート制限に当たらないため）。
+///
+/// 写真は書きかけでは上げない。送信確定時（[enqueue] からの [drain]）にだけ
+/// `drive/files/create` を呼び、得た ID を即座に DB へ書き戻してから
+/// `notes/create` に渡す（design §3.4）。
 class SyncOrchestrator extends ChangeNotifier {
   SyncOrchestrator({
     required DraftService drafts,
@@ -26,6 +33,8 @@ class SyncOrchestrator extends ChangeNotifier {
     required NetworkGate gate,
     TokenStore? tokens,
     NoteCreateApi? api,
+    DriveFileApi? fileApi,
+    ImageCompressor? compressor,
     bool allowInsecureLocal = false,
     Duration sendInterval = const Duration(seconds: 1),
     Future<void> Function(Duration)? sleep,
@@ -37,6 +46,8 @@ class SyncOrchestrator extends ChangeNotifier {
     _gate = gate;
     _tokens = tokens ?? accounts.tokens;
     _api = api ?? MisskeyNoteApi();
+    _fileApi = fileApi ?? MisskeyDriveApi();
+    _compressor = compressor ?? const FlutterImageCompressor();
     _allowInsecureLocal = allowInsecureLocal;
     _sendInterval = sendInterval;
     _sleep = sleep ?? ((d) => Future<void>.delayed(d));
@@ -49,6 +60,8 @@ class SyncOrchestrator extends ChangeNotifier {
   late final NetworkGate _gate;
   late final TokenStore _tokens;
   late final NoteCreateApi _api;
+  late final DriveFileApi _fileApi;
+  late final ImageCompressor _compressor;
   late final bool _allowInsecureLocal;
   late final Duration _sendInterval;
   late final Future<void> Function(Duration) _sleep;
@@ -200,12 +213,16 @@ class SyncOrchestrator extends ChangeNotifier {
     );
     _notify();
 
+    final base = instanceBaseUri(
+      account.host,
+      allowInsecureLocal: _allowInsecureLocal,
+    );
+
     try {
+      // design §3.4: 未アップロードの画像 → fileId の書き戻し → notes/create。
+      final fileIds = await _uploadPendingMedia(draft, base: base, token: token);
       final noteId = await _api.createNote(
-        base: instanceBaseUri(
-          account.host,
-          allowInsecureLocal: _allowInsecureLocal,
-        ),
+        base: base,
         token: token,
         text: draft.body,
         cw: draft.cw,
@@ -213,14 +230,23 @@ class SyncOrchestrator extends ChangeNotifier {
         localOnly: draft.localOnly,
         replyId: draft.replyId,
         renoteId: draft.renoteId,
+        fileIds: fileIds,
       );
       await _drafts.markSent(
         draft.id,
         noteId: noteId,
         sentAt: _now().millisecondsSinceEpoch,
       );
-    } on NoteCreateException catch (e) {
+    } on SendFailure catch (e) {
       await _handleFailure(draft, e);
+    } on MediaCompressionException catch (e) {
+      // 画像が消えた・読めない。送り直しても直らないので諦める。
+      await _drafts.markFailed(
+        draft.id,
+        attemptCount: draft.attemptCount + 1,
+        errorCode: 'MEDIA_COMPRESS',
+        errorMessage: e.message,
+      );
     } catch (e) {
       // 想定外の例外。応答の有無が分からないので、再試行はしない。
       await _drafts.markFailed(
@@ -232,7 +258,47 @@ class SyncOrchestrator extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _handleFailure(DraftRow draft, NoteCreateException e) async {
+  /// まだ `driveFileId` が無い写真だけを上げ、ノートに付ける ID を順番どおり返す。
+  ///
+  /// 1 枚成功するたびに `mediaJson` へ書き戻す（design §3.4-2）。途中で
+  /// 失敗しても、成功済みの ID は DB に残るので、再試行で上げ直さない
+  /// （design §11.3）。
+  Future<List<String>> _uploadPendingMedia(
+    DraftRow draft, {
+    required Uri base,
+    required String token,
+  }) async {
+    final media = DraftMedia.decodeList(draft.mediaJson);
+    if (media.isEmpty) {
+      return const <String>[];
+    }
+
+    final working = <DraftMedia>[...media];
+    final fileIds = <String>[];
+    for (var i = 0; i < working.length; i++) {
+      final item = working[i];
+      if (item.isUploaded) {
+        fileIds.add(item.driveFileId!);
+        continue;
+      }
+      final compressed = await _compressor.compress(item.localPath);
+      final fileId = await _fileApi.uploadFile(
+        base: base,
+        token: token,
+        path: compressed.path,
+        mime: compressed.mime,
+        isSensitive: item.isSensitive,
+        alt: item.alt,
+      );
+      working[i] = item.copyWith(driveFileId: fileId);
+      // 即座に書き戻す。ここで落ちても、上げ直しにならない。
+      await _drafts.saveMedia(draft.id, working);
+      fileIds.add(fileId);
+    }
+    return fileIds;
+  }
+
+  Future<void> _handleFailure(DraftRow draft, SendFailure e) async {
     // 認証が通らない。アカウントのキューごと止める（design §3.5）。
     if (e.isAuth) {
       await _drafts.markBlocked(

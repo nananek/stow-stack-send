@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 import 'package:stowstacksend/domain/draft.dart';
+import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:uuid/uuid.dart';
 
@@ -41,6 +42,7 @@ class DraftService {
     bool localOnly = false,
     String? replyId,
     String? renoteId,
+    List<DraftMedia> media = const <DraftMedia>[],
   }) async {
     final id = _uuid.v4();
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -56,6 +58,7 @@ class DraftService {
             localOnly: Value(localOnly),
             replyId: Value(replyId),
             renoteId: Value(renoteId),
+            mediaJson: Value(DraftMedia.encodeList(media)),
             createdAt: now,
             updatedAt: now,
             state: Value(DraftState.local.wire),
@@ -65,12 +68,16 @@ class DraftService {
   }
 
   /// 本文などを差し替える。`null` は「変更しない」ではなく「消す」として扱う。
+  ///
+  /// [media] が null なら写真は触らない。写真だけ差し替えたいときは
+  /// [saveMedia] を使う（送信時の `driveFileId` の書き戻し用）。
   Future<void> update(
     String id, {
     required String text,
     String? cw,
     required DraftVisibility visibility,
     required bool localOnly,
+    List<DraftMedia>? media,
   }) async {
     await (db.update(db.drafts)..where((t) => t.id.equals(id))).write(
       DraftsCompanion(
@@ -78,8 +85,21 @@ class DraftService {
         cw: Value(cw),
         visibility: Value(visibility.wire),
         localOnly: Value(localOnly),
+        mediaJson: media == null
+            ? const Value.absent()
+            : Value(DraftMedia.encodeList(media)),
         updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
       ),
+    );
+  }
+
+  /// 写真の一覧だけを書く。送信時の `driveFileId` の書き戻しにも使う。
+  ///
+  /// `updatedAt` は触らない。触ると `nextQueued` の順序が入れ替わり、
+  /// アップロード中に他の下書きの順番が変わってしまう。
+  Future<void> saveMedia(String id, List<DraftMedia> media) async {
+    await (db.update(db.drafts)..where((t) => t.id.equals(id))).write(
+      DraftsCompanion(mediaJson: Value(DraftMedia.encodeList(media))),
     );
   }
 

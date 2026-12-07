@@ -21,6 +21,8 @@ class World {
     required this.accounts,
     required this.gate,
     required this.api,
+    required this.fileApi,
+    required this.compressor,
     required this.tokens,
   });
 
@@ -29,6 +31,8 @@ class World {
   final AccountService accounts;
   final FakeNetworkGate gate;
   final FakeNoteApi api;
+  final FakeDriveFileApi fileApi;
+  final FakeImageCompressor compressor;
   final MemoryTokenStore tokens;
 
   late final SyncOrchestrator sync;
@@ -43,6 +47,8 @@ Future<World> makeWorld({required bool wifi}) async {
   final drafts = DraftService(db: db);
   final gate = FakeNetworkGate(wifi: wifi);
   final api = FakeNoteApi();
+  final fileApi = FakeDriveFileApi();
+  final compressor = FakeImageCompressor();
   await seedAccount(db, id: 'a1', tokenRef: 'ref-a1', tokens: tokens);
 
   final world = World(
@@ -51,6 +57,8 @@ Future<World> makeWorld({required bool wifi}) async {
     accounts: accounts,
     gate: gate,
     api: api,
+    fileApi: fileApi,
+    compressor: compressor,
     tokens: tokens,
   );
   world.sync = SyncOrchestrator(
@@ -59,6 +67,8 @@ Future<World> makeWorld({required bool wifi}) async {
     gate: gate,
     tokens: tokens,
     api: api,
+    fileApi: fileApi,
+    compressor: compressor,
     sleep: (d) async => world.sleeps.add(d),
     now: () => world.clock,
     random: Random(7),

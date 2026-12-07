@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/domain/draft.dart';
+import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/presentation/accounts_screen.dart';
 import 'package:stowstacksend/presentation/compose_screen.dart';
@@ -255,11 +256,17 @@ bool draftIsEditable(DraftRow draft) {
   return state != DraftState.sent && state != DraftState.sending;
 }
 
-/// 行の 1 行目。「送信待ち ・ 12/07 09:00」。
+/// 行の 1 行目。「送信待ち ・ 12/07 09:00 ・ 写真 2 枚」。
 String draftStatusLine(DraftRow draft) {
   final state = DraftState.fromWire(draft.state);
-  return '${state.label} ・ ${formatDraftTime(draft.updatedAt)}';
+  final photos = draftMediaCount(draft);
+  final suffix = photos == 0 ? '' : ' ・ 写真 $photos 枚';
+  return '${state.label} ・ ${formatDraftTime(draft.updatedAt)}$suffix';
 }
+
+/// 添えた写真の枚数。壊れた `mediaJson` は 0 枚として扱う。
+int draftMediaCount(DraftRow draft) =>
+    DraftMedia.decodeList(draft.mediaJson).length;
 
 /// 行の 2 行目。待っている理由・失敗の理由を 1 行だけ。
 ///

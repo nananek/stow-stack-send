@@ -1,12 +1,27 @@
 import 'package:dio/dio.dart';
+import 'package:stowstacksend/infrastructure/misskey/api_error.dart';
 import 'package:stowstacksend/infrastructure/misskey/api_uri.dart';
 
-/// `notes/create` が失敗したときの型。
+/// 送信系 API の失敗。状態遷移は [isAuth] / [isRetryable] だけで決める。
 ///
-/// 呼び出し側（[SyncOrchestrator]）はこの 2 つの判定だけで状態を決める。
 /// - [isAuth]: 401/403。アカウントのキューを止める。
 /// - [isRetryable]: ネットワーク断・429・5xx。時間をおけば直る見込みがある。
-class NoteCreateException implements Exception {
+abstract interface class SendFailure implements Exception {
+  /// HTTP の status。ネットワーク断（応答なし）は null。
+  int? get statusCode;
+
+  /// Misskey のエラーコード（`CONTENT_TOO_LONG` など）。あれば。
+  String? get code;
+
+  String get message;
+
+  bool get isAuth;
+
+  bool get isRetryable;
+}
+
+/// `notes/create` が失敗したときの型。
+class NoteCreateException implements SendFailure {
   const NoteCreateException({
     this.statusCode,
     this.code,
@@ -14,19 +29,22 @@ class NoteCreateException implements Exception {
     this.retryable,
   });
 
-  /// HTTP の status。ネットワーク断（応答なし）は null。
+  @override
   final int? statusCode;
 
-  /// Misskey のエラーコード（`CONTENT_TOO_LONG` など）。あれば。
+  @override
   final String? code;
 
+  @override
   final String message;
 
   /// 状態から決まらないときに、明示して上書きする。
   final bool? retryable;
 
+  @override
   bool get isAuth => statusCode == 401 || statusCode == 403;
 
+  @override
   bool get isRetryable {
     final explicit = retryable;
     if (explicit != null) {
@@ -51,6 +69,7 @@ class NoteCreateException implements Exception {
 abstract class NoteCreateApi {
   /// 成功したら作成されたノートの ID を返す。
   ///
+  /// [fileIds] は先に `drive/files/create` で得た ID（design §3.4）。
   /// 失敗は [NoteCreateException] で返す。
   Future<String> createNote({
     required Uri base,
@@ -61,6 +80,7 @@ abstract class NoteCreateApi {
     required bool localOnly,
     String? replyId,
     String? renoteId,
+    List<String> fileIds = const <String>[],
   });
 }
 
@@ -80,6 +100,7 @@ class MisskeyNoteApi implements NoteCreateApi {
     required bool localOnly,
     String? replyId,
     String? renoteId,
+    List<String> fileIds = const <String>[],
   }) async {
     final Response<dynamic> response;
     try {
@@ -93,6 +114,7 @@ class MisskeyNoteApi implements NoteCreateApi {
           'localOnly': localOnly,
           'replyId': ?replyId,
           'renoteId': ?renoteId,
+          if (fileIds.isNotEmpty) 'fileIds': fileIds,
         },
         options: Options(
           // 4xx/5xx も本文を読みたいので、例外にせず自分で分類する。
@@ -100,26 +122,19 @@ class MisskeyNoteApi implements NoteCreateApi {
         ),
       );
     } on DioException catch (e) {
-      throw NoteCreateException(message: _describeDio(e));
+      throw NoteCreateException(message: describeDioError(e));
     }
 
-    final status = response.statusCode ?? 0;
-    final data = response.data;
-    if (status < 200 || status >= 300) {
-      final error = data is Map ? data['error'] : null;
-      final code = error is Map && error['code'] is String
-          ? error['code'] as String
-          : null;
-      final message = error is Map && error['message'] is String
-          ? error['message'] as String
-          : 'notes/create が $status を返しました';
+    final error = ApiErrorBody.fromResponse(response, label: 'notes/create');
+    if (!error.isSuccess) {
       throw NoteCreateException(
-        statusCode: status,
-        code: code,
-        message: message,
+        statusCode: error.statusCode,
+        code: error.code,
+        message: error.message,
       );
     }
 
+    final data = response.data;
     final note = data is Map ? data['createdNote'] : null;
     final id = note is Map ? note['id'] : null;
     if (id is! String || id.isEmpty) {
@@ -131,24 +146,5 @@ class MisskeyNoteApi implements NoteCreateApi {
       );
     }
     return id;
-  }
-
-  String _describeDio(DioException e) {
-    switch (e.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        return '接続がタイムアウトしました';
-      case DioExceptionType.connectionError:
-        return 'インスタンスに接続できません';
-      case DioExceptionType.badCertificate:
-        return '証明書を検証できません';
-      case DioExceptionType.cancel:
-        return '送信を取り消しました';
-      case DioExceptionType.badResponse:
-      case DioExceptionType.transformTimeout:
-      case DioExceptionType.unknown:
-        return e.message ?? '送信に失敗しました';
-    }
   }
 }
