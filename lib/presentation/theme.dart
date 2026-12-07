@@ -21,6 +21,9 @@ abstract final class AppColors {
 /// 角丸。紙面系は影ではなく 1px 罫線と浅い角丸で面を分ける。
 abstract final class AppRadius {
   static const card = 6.0;
+
+  /// 丸いもの（アバター、タップ領域のハイライト）。
+  static const pill = 999.0;
 }
 
 /// 4/8 の倍数で統一する。
