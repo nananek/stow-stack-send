@@ -53,8 +53,8 @@ def main():
 
     fg = Image.new('RGBA', (SIZE * SS, SIZE * SS), (0, 0, 0, 0))
     d = ImageDraw.Draw(fg)
-    # アダプティブは中央 66% がセーフゾーン。丸マスクで欠けない大きさに留める。
-    draw_icon(d, SIZE * SS / 2, SIZE * SS / 2, SS * 1.30)
+    # アダプティブは中央 66% がセーフゾーン。機首が右端で欠けないよう 0.95 倍。
+    draw_icon(d, SIZE * SS / 2, SIZE * SS / 2, SS * 0.95)
     fg.resize((SIZE, SIZE), Image.Resampling.LANCZOS).save(
         OUT / 'icon_foreground.png'
     )
