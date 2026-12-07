@@ -8,6 +8,8 @@
 // 追加後の controller から取る（固定の名前を書かない）。
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
@@ -20,6 +22,7 @@ import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
+import 'package:stowstacksend/domain/draft_media.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/infrastructure/network/wifi_network_gate.dart';
@@ -188,6 +191,75 @@ void main() {
 
     await tokens.delete(tokenRef);
     await db.close();
+  });
+
+  testWidgets('写真つきの下書きは送信時にアップロードされ、fileId が残る', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final tokens = SecureTokenStore();
+    const tokenRef = 'ref-m4-photo';
+    await _seedAccount(db, 'm4', host: _stubHost, tokenRef: tokenRef);
+    await tokens.write(tokenRef, 'stub-token-1');
+
+    // 1x1 の PNG を端末の一時領域に置く（圧縮と multipart の経路を通す）。
+    final dir = await Directory.systemTemp.createTemp('m4-photo');
+    final file = File('${dir.path}/tiny.png')
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAdElEQVR42u3VsQ2AMAwEQIeRoEhDpk8DRWYyA0BBa+m+tKuTXvqWmfc44pU+V4l7u849KmeL4gEAAKgO6HN9Pqrc7QAAAACAHVAhAAAAADugQgAAAAB2QIUAAAAA7IAKAQAAANgBFQIAAACwAyoEAAAA8CsPvYeG5mzFVuEAAAAASUVORK5CYII=',
+        ),
+      );
+
+    final accounts = AccountService(db: db, tokens: tokens);
+    final drafts = DraftService(db: db);
+    final draft = await drafts.create(
+      accountId: 'm4',
+      text: '写真つきの下書き',
+      media: [
+        DraftMedia(localPath: file.path, mime: 'image/png', alt: 'テスト'),
+      ],
+    );
+
+    final sync = SyncOrchestrator(
+      drafts: drafts,
+      accounts: accounts,
+      gate: WifiNetworkGate(),
+      tokens: tokens,
+      allowInsecureLocal: true,
+    );
+
+    await tester.pumpWidget(
+      StowStackSendApp(
+        home: HomeController(accounts, drafts, sync: sync),
+        miAuth: MiAuthClient(),
+        authorizationLauncher: (_) async {},
+      ),
+    );
+    await _pumpUntil(
+      tester,
+      () => sync.wifiAvailable,
+      timeout: const Duration(seconds: 30),
+    );
+
+    await sync.enqueue(draft.id);
+    // 送信が終わる（sent / failed / blocked のどれか）まで待つ。
+    await _pumpUntil(
+      tester,
+      () async {
+        final state = (await drafts.find(draft.id))?.state;
+        return state != null && state != 'local' && state != 'queued' && state != 'sending';
+      },
+      timeout: const Duration(minutes: 2),
+    );
+
+    final sent = (await drafts.find(draft.id))!;
+    expect(sent.state, 'sent', reason: '${sent.lastErrorCode}: ${sent.lastErrorMessage}');
+    expect(sent.sentNoteId, startsWith('stub-note-'));
+    // アップロードで得た fileId が DB に書き戻っている（再アップロード防止）。
+    final media = DraftMedia.decodeList(sent.mediaJson);
+    expect(media, hasLength(1));
+    expect(media.single.driveFileId, startsWith('stub-file-'));
+
+    await dir.delete(recursive: true);
   });
 
   test('下書きは実 DB に残る', () async {

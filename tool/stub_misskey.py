@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MiAuth の `check` と `i` だけを返す、開発・検証用のスタブ Misskey。
+"""MiAuth・`i`・`notes/create`・`drive/files/create` を返す、検証用のスタブ。
 
 Android エミュレータからは `http://10.0.2.2:<port>` で届く。
 アプリはデバッグビルドのときだけ、ループバックへの平文 http を許す。
@@ -13,6 +13,20 @@ Android エミュレータからは `http://10.0.2.2:<port>` で届く。
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+def _form_value(body: str, name: str) -> str:
+    """multipart/form-data から 1 つのフィールドを素朴に取り出す。"""
+    marker = f'name="{name}"'
+    at = body.find(marker)
+    if at < 0:
+        return ""
+    start = body.find("\r\n\r\n", at)
+    if start < 0:
+        return ""
+    start += 4
+    end = body.find("\r\n", start)
+    return body[start:] if end < 0 else body[start:end]
+
 
 USERS = [
     {"id": "stub-user-1", "username": "nana", "name": "なな"},
@@ -34,10 +48,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b"{}"
-        try:
-            request = json.loads(raw or b"{}")
-        except json.JSONDecodeError:
-            request = {}
+        # multipart（写真のアップロード）は JSON として読めない。型で分ける。
+        content_type = self.headers.get("Content-Type", "")
+        request = {}
+        if "application/json" in content_type:
+            try:
+                request = json.loads(raw or b"{}")
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                request = {}
 
         path = self.path.split("?")[0]
 
@@ -63,6 +81,37 @@ class Handler(BaseHTTPRequestHandler):
             user = dict(USERS[index])
             user["avatarUrl"] = "https://example.com/avatar.png"
             self._json(200, user)
+            return
+
+        if path == "/api/drive/files/create":
+            # multipart でも JSON でも受ける。ファイル本体は検証しない。
+            text = raw.decode("utf-8", "replace")
+            if "multipart/form-data" in content_type:
+                token = _form_value(text, "i")
+                sensitive = _form_value(text, "isSensitive") == "true"
+                alt = _form_value(text, "comment")
+            else:
+                token = request.get("i", "")
+                sensitive = bool(request.get("isSensitive"))
+                alt = request.get("comment")
+            if not token:
+                self._json(
+                    401,
+                    {"error": {"code": "AUTHENTICATION_FAILED", "message": "no token"}},
+                )
+                return
+            self.server.file_count += 1
+            file_id = f"stub-file-{self.server.file_count}"
+            self._json(
+                200,
+                {
+                    "id": file_id,
+                    "name": file_id,
+                    "url": f"https://example.com/{file_id}.png",
+                    "isSensitive": sensitive,
+                    "comment": alt,
+                },
+            )
             return
 
         if path == "/api/notes/create":
@@ -93,6 +142,7 @@ class Handler(BaseHTTPRequestHandler):
                         "localOnly": request.get("localOnly", False),
                         "replyId": request.get("replyId"),
                         "renoteId": request.get("renoteId"),
+                        "fileIds": request.get("fileIds") or [],
                     }
                 },
             )
@@ -107,6 +157,7 @@ class Handler(BaseHTTPRequestHandler):
 class StubServer(ThreadingHTTPServer):
     check_count = 0
     note_count = 0
+    file_count = 0
 
 
 def main():
