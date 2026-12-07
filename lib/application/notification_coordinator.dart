@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:stowstacksend/application/note_probe.dart';
 import 'package:stowstacksend/application/notification_presenter.dart';
 import 'package:stowstacksend/application/notification_service.dart';
 import 'package:stowstacksend/infrastructure/db/database.dart';
@@ -15,6 +16,7 @@ class NotificationCoordinator {
     required this.db,
     required this.notifications,
     required this.presenter,
+    this.probe,
     this.sync,
     this.wifiAvailable,
   });
@@ -22,6 +24,9 @@ class NotificationCoordinator {
   final AppDatabase db;
   final NotificationFetcher notifications;
   final NotificationPresenter presenter;
+
+  /// 後追いプローブ（design §7.1）。取得の後、提示の前に 1 回走らせる。
+  final NoteProber? probe;
 
   final Listenable? sync;
   final bool Function()? wifiAvailable;
@@ -70,6 +75,14 @@ class NotificationCoordinator {
             } catch (_) {
               // 1 アカウントの失敗で他のアカウントを止めない。次の機会に
               // カーソルから取り直す。
+            }
+            try {
+              // 取得したぶんに対して 1 回だけ探す。成功したノートは
+              // probedAt が立ち、次回以降は走らない（design §7.1）。
+              await probe?.run(account);
+            } catch (_) {
+              // プローブの失敗で提示と送信キューを止めない。5xx・通信断は
+              // probedAt を立てていないので、次の Wi-Fi でやり直せる。
             }
           }
         }

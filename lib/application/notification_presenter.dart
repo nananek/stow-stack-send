@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:stowstacksend/application/notification_cooldown.dart';
+import 'package:stowstacksend/application/note_probe.dart';
 import 'package:stowstacksend/application/reaction_policy.dart';
 import 'package:stowstacksend/application/relation_cache.dart';
 import 'package:stowstacksend/application/settings_service.dart';
@@ -51,6 +52,7 @@ class NotificationPresenter {
     required this.settings,
     required this.relations,
     required this.notifier,
+    this.followUps,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -58,6 +60,9 @@ class NotificationPresenter {
   final SettingsService settings;
   final RelationCache relations;
   final LocalNotifier notifier;
+
+  /// 後追いプローブの結果（design §7.6）。無ければ追記の行は出さない。
+  final NoteFollowUpSource? followUps;
   final DateTime Function() _now;
 
   /// 未通知をまとめて出す。
@@ -117,8 +122,16 @@ class NotificationPresenter {
           }
         }
 
+        // プローブが 5xx・通信断で終わっていれば、本文を確定できないので
+        // 次の Wi-Fi まで待つ（design §6.2）。probedAt は立っていない。
+        if (followUps?.isProbePending(account.id, myNoteId) ?? false) {
+          waiting++;
+          continue;
+        }
+
         final text = await _buildText(
           account: account,
+          myNoteId: myNoteId,
           rows: rows,
           policy: policy,
           allowNetwork: allowNetwork,
@@ -175,6 +188,7 @@ class NotificationPresenter {
 
   Future<NotificationText> _buildText({
     required AccountRow account,
+    required String myNoteId,
     required List<NotificationRow> rows,
     required ReactionDisplayPolicy policy,
     required bool allowNetwork,
@@ -208,12 +222,15 @@ class NotificationPresenter {
         }
       }
     }
+    final probed = followUps?.resultFor(account.id, myNoteId);
     for (final row in filtered.visible) {
       final event = _eventOf(
         row,
         relationLabel: _relationLabel(
           row.userId == null ? null : resolved[row.userId],
         ),
+        followUp: probed?.hitFor(row.userId),
+        followUpSearched: probed?.searchedFor(row.userId) ?? false,
       );
       if (event != null) {
         events.add(event);
@@ -246,7 +263,12 @@ class NotificationPresenter {
     return (excerpt: excerpt, contentWarning: contentWarning);
   }
 
-  NotificationEvent? _eventOf(NotificationRow row, {String? relationLabel}) {
+  NotificationEvent? _eventOf(
+    NotificationRow row, {
+    String? relationLabel,
+    ProbeNoteHit? followUp,
+    bool followUpSearched = false,
+  }) {
     final payload = _payload(row);
     final user = payload?['user'];
     final note = payload?['note'];
@@ -274,6 +296,9 @@ class NotificationPresenter {
           text: row.reaction,
           relationLabel: relationLabel,
           createdAt: row.createdAt,
+          followUpText: followUp?.text,
+          followUpAt: followUp?.createdAt,
+          followUpSearched: followUpSearched,
         );
       default:
         return null;

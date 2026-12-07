@@ -3968,6 +3968,553 @@ class NoteNotificationsCompanion extends UpdateCompanion<NoteNotificationRow> {
   }
 }
 
+class $NoteProbeStatesTable extends NoteProbeStates
+    with TableInfo<$NoteProbeStatesTable, NoteProbeStateRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NoteProbeStatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _myNoteIdMeta = const VerificationMeta(
+    'myNoteId',
+  );
+  @override
+  late final GeneratedColumn<String> myNoteId = GeneratedColumn<String>(
+    'my_note_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _probedAtMeta = const VerificationMeta(
+    'probedAt',
+  );
+  @override
+  late final GeneratedColumn<int> probedAt = GeneratedColumn<int>(
+    'probed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [accountId, myNoteId, probedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'note_probe_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NoteProbeStateRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('my_note_id')) {
+      context.handle(
+        _myNoteIdMeta,
+        myNoteId.isAcceptableOrUnknown(data['my_note_id']!, _myNoteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_myNoteIdMeta);
+    }
+    if (data.containsKey('probed_at')) {
+      context.handle(
+        _probedAtMeta,
+        probedAt.isAcceptableOrUnknown(data['probed_at']!, _probedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_probedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountId, myNoteId};
+  @override
+  NoteProbeStateRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NoteProbeStateRow(
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      myNoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}my_note_id'],
+      )!,
+      probedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}probed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $NoteProbeStatesTable createAlias(String alias) {
+    return $NoteProbeStatesTable(attachedDatabase, alias);
+  }
+}
+
+class NoteProbeStateRow extends DataClass
+    implements Insertable<NoteProbeStateRow> {
+  final String accountId;
+  final String myNoteId;
+
+  /// プローブが成功した時刻（ms）。立っていれば再実行しない。
+  final int probedAt;
+  const NoteProbeStateRow({
+    required this.accountId,
+    required this.myNoteId,
+    required this.probedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_id'] = Variable<String>(accountId);
+    map['my_note_id'] = Variable<String>(myNoteId);
+    map['probed_at'] = Variable<int>(probedAt);
+    return map;
+  }
+
+  NoteProbeStatesCompanion toCompanion(bool nullToAbsent) {
+    return NoteProbeStatesCompanion(
+      accountId: Value(accountId),
+      myNoteId: Value(myNoteId),
+      probedAt: Value(probedAt),
+    );
+  }
+
+  factory NoteProbeStateRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NoteProbeStateRow(
+      accountId: serializer.fromJson<String>(json['accountId']),
+      myNoteId: serializer.fromJson<String>(json['myNoteId']),
+      probedAt: serializer.fromJson<int>(json['probedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountId': serializer.toJson<String>(accountId),
+      'myNoteId': serializer.toJson<String>(myNoteId),
+      'probedAt': serializer.toJson<int>(probedAt),
+    };
+  }
+
+  NoteProbeStateRow copyWith({
+    String? accountId,
+    String? myNoteId,
+    int? probedAt,
+  }) => NoteProbeStateRow(
+    accountId: accountId ?? this.accountId,
+    myNoteId: myNoteId ?? this.myNoteId,
+    probedAt: probedAt ?? this.probedAt,
+  );
+  NoteProbeStateRow copyWithCompanion(NoteProbeStatesCompanion data) {
+    return NoteProbeStateRow(
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      myNoteId: data.myNoteId.present ? data.myNoteId.value : this.myNoteId,
+      probedAt: data.probedAt.present ? data.probedAt.value : this.probedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NoteProbeStateRow(')
+          ..write('accountId: $accountId, ')
+          ..write('myNoteId: $myNoteId, ')
+          ..write('probedAt: $probedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(accountId, myNoteId, probedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NoteProbeStateRow &&
+          other.accountId == this.accountId &&
+          other.myNoteId == this.myNoteId &&
+          other.probedAt == this.probedAt);
+}
+
+class NoteProbeStatesCompanion extends UpdateCompanion<NoteProbeStateRow> {
+  final Value<String> accountId;
+  final Value<String> myNoteId;
+  final Value<int> probedAt;
+  final Value<int> rowid;
+  const NoteProbeStatesCompanion({
+    this.accountId = const Value.absent(),
+    this.myNoteId = const Value.absent(),
+    this.probedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NoteProbeStatesCompanion.insert({
+    required String accountId,
+    required String myNoteId,
+    required int probedAt,
+    this.rowid = const Value.absent(),
+  }) : accountId = Value(accountId),
+       myNoteId = Value(myNoteId),
+       probedAt = Value(probedAt);
+  static Insertable<NoteProbeStateRow> custom({
+    Expression<String>? accountId,
+    Expression<String>? myNoteId,
+    Expression<int>? probedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (accountId != null) 'account_id': accountId,
+      if (myNoteId != null) 'my_note_id': myNoteId,
+      if (probedAt != null) 'probed_at': probedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NoteProbeStatesCompanion copyWith({
+    Value<String>? accountId,
+    Value<String>? myNoteId,
+    Value<int>? probedAt,
+    Value<int>? rowid,
+  }) {
+    return NoteProbeStatesCompanion(
+      accountId: accountId ?? this.accountId,
+      myNoteId: myNoteId ?? this.myNoteId,
+      probedAt: probedAt ?? this.probedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (myNoteId.present) {
+      map['my_note_id'] = Variable<String>(myNoteId.value);
+    }
+    if (probedAt.present) {
+      map['probed_at'] = Variable<int>(probedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NoteProbeStatesCompanion(')
+          ..write('accountId: $accountId, ')
+          ..write('myNoteId: $myNoteId, ')
+          ..write('probedAt: $probedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SeenNotesTable extends SeenNotes
+    with TableInfo<$SeenNotesTable, SeenNoteRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SeenNotesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _noteIdMeta = const VerificationMeta('noteId');
+  @override
+  late final GeneratedColumn<String> noteId = GeneratedColumn<String>(
+    'note_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _firstSeenAtMeta = const VerificationMeta(
+    'firstSeenAt',
+  );
+  @override
+  late final GeneratedColumn<int> firstSeenAt = GeneratedColumn<int>(
+    'first_seen_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [accountId, noteId, firstSeenAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'seen_notes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SeenNoteRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('note_id')) {
+      context.handle(
+        _noteIdMeta,
+        noteId.isAcceptableOrUnknown(data['note_id']!, _noteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_noteIdMeta);
+    }
+    if (data.containsKey('first_seen_at')) {
+      context.handle(
+        _firstSeenAtMeta,
+        firstSeenAt.isAcceptableOrUnknown(
+          data['first_seen_at']!,
+          _firstSeenAtMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_firstSeenAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountId, noteId};
+  @override
+  SeenNoteRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SeenNoteRow(
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      noteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note_id'],
+      )!,
+      firstSeenAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}first_seen_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SeenNotesTable createAlias(String alias) {
+    return $SeenNotesTable(attachedDatabase, alias);
+  }
+}
+
+class SeenNoteRow extends DataClass implements Insertable<SeenNoteRow> {
+  final String accountId;
+  final String noteId;
+  final int firstSeenAt;
+  const SeenNoteRow({
+    required this.accountId,
+    required this.noteId,
+    required this.firstSeenAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_id'] = Variable<String>(accountId);
+    map['note_id'] = Variable<String>(noteId);
+    map['first_seen_at'] = Variable<int>(firstSeenAt);
+    return map;
+  }
+
+  SeenNotesCompanion toCompanion(bool nullToAbsent) {
+    return SeenNotesCompanion(
+      accountId: Value(accountId),
+      noteId: Value(noteId),
+      firstSeenAt: Value(firstSeenAt),
+    );
+  }
+
+  factory SeenNoteRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SeenNoteRow(
+      accountId: serializer.fromJson<String>(json['accountId']),
+      noteId: serializer.fromJson<String>(json['noteId']),
+      firstSeenAt: serializer.fromJson<int>(json['firstSeenAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountId': serializer.toJson<String>(accountId),
+      'noteId': serializer.toJson<String>(noteId),
+      'firstSeenAt': serializer.toJson<int>(firstSeenAt),
+    };
+  }
+
+  SeenNoteRow copyWith({String? accountId, String? noteId, int? firstSeenAt}) =>
+      SeenNoteRow(
+        accountId: accountId ?? this.accountId,
+        noteId: noteId ?? this.noteId,
+        firstSeenAt: firstSeenAt ?? this.firstSeenAt,
+      );
+  SeenNoteRow copyWithCompanion(SeenNotesCompanion data) {
+    return SeenNoteRow(
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      noteId: data.noteId.present ? data.noteId.value : this.noteId,
+      firstSeenAt: data.firstSeenAt.present
+          ? data.firstSeenAt.value
+          : this.firstSeenAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SeenNoteRow(')
+          ..write('accountId: $accountId, ')
+          ..write('noteId: $noteId, ')
+          ..write('firstSeenAt: $firstSeenAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(accountId, noteId, firstSeenAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SeenNoteRow &&
+          other.accountId == this.accountId &&
+          other.noteId == this.noteId &&
+          other.firstSeenAt == this.firstSeenAt);
+}
+
+class SeenNotesCompanion extends UpdateCompanion<SeenNoteRow> {
+  final Value<String> accountId;
+  final Value<String> noteId;
+  final Value<int> firstSeenAt;
+  final Value<int> rowid;
+  const SeenNotesCompanion({
+    this.accountId = const Value.absent(),
+    this.noteId = const Value.absent(),
+    this.firstSeenAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SeenNotesCompanion.insert({
+    required String accountId,
+    required String noteId,
+    required int firstSeenAt,
+    this.rowid = const Value.absent(),
+  }) : accountId = Value(accountId),
+       noteId = Value(noteId),
+       firstSeenAt = Value(firstSeenAt);
+  static Insertable<SeenNoteRow> custom({
+    Expression<String>? accountId,
+    Expression<String>? noteId,
+    Expression<int>? firstSeenAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (accountId != null) 'account_id': accountId,
+      if (noteId != null) 'note_id': noteId,
+      if (firstSeenAt != null) 'first_seen_at': firstSeenAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SeenNotesCompanion copyWith({
+    Value<String>? accountId,
+    Value<String>? noteId,
+    Value<int>? firstSeenAt,
+    Value<int>? rowid,
+  }) {
+    return SeenNotesCompanion(
+      accountId: accountId ?? this.accountId,
+      noteId: noteId ?? this.noteId,
+      firstSeenAt: firstSeenAt ?? this.firstSeenAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (noteId.present) {
+      map['note_id'] = Variable<String>(noteId.value);
+    }
+    if (firstSeenAt.present) {
+      map['first_seen_at'] = Variable<int>(firstSeenAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SeenNotesCompanion(')
+          ..write('accountId: $accountId, ')
+          ..write('noteId: $noteId, ')
+          ..write('firstSeenAt: $firstSeenAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3978,6 +4525,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $RelationsTable relations = $RelationsTable(this);
   late final $NoteNotificationsTable noteNotifications =
       $NoteNotificationsTable(this);
+  late final $NoteProbeStatesTable noteProbeStates = $NoteProbeStatesTable(
+    this,
+  );
+  late final $SeenNotesTable seenNotes = $SeenNotesTable(this);
   late final Index draftsByAccount = Index(
     'drafts_by_account',
     'CREATE INDEX drafts_by_account ON drafts (account_id, updated_at)',
@@ -4005,6 +4556,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     notifications,
     relations,
     noteNotifications,
+    noteProbeStates,
+    seenNotes,
     draftsByAccount,
     notificationsUnique,
     notificationsByNote,
@@ -4039,6 +4592,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('note_notifications', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('note_probe_state', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('seen_notes', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -4149,6 +4716,44 @@ final class $$AccountsTableReferences
     final cache = $_typedResult.readTableOrNull(
       _noteNotificationsRefsTable($_db),
     );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$NoteProbeStatesTable, List<NoteProbeStateRow>>
+  _noteProbeStatesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.noteProbeStates,
+    aliasName: 'accounts__id__note_probe_state__account_id',
+  );
+
+  $$NoteProbeStatesTableProcessedTableManager get noteProbeStatesRefs {
+    final manager = $$NoteProbeStatesTableTableManager(
+      $_db,
+      $_db.noteProbeStates,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _noteProbeStatesRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$SeenNotesTable, List<SeenNoteRow>>
+  _seenNotesRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.seenNotes,
+    aliasName: 'accounts__id__seen_notes__account_id',
+  );
+
+  $$SeenNotesTableProcessedTableManager get seenNotesRefs {
+    final manager = $$SeenNotesTableTableManager(
+      $_db,
+      $_db.seenNotes,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_seenNotesRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4315,6 +4920,56 @@ class $$AccountsTableFilterComposer
           }) => $$NoteNotificationsTableFilterComposer(
             $db: $db,
             $table: $db.noteNotifications,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> noteProbeStatesRefs(
+    Expression<bool> Function($$NoteProbeStatesTableFilterComposer f) f,
+  ) {
+    final $$NoteProbeStatesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.noteProbeStates,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NoteProbeStatesTableFilterComposer(
+            $db: $db,
+            $table: $db.noteProbeStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> seenNotesRefs(
+    Expression<bool> Function($$SeenNotesTableFilterComposer f) f,
+  ) {
+    final $$SeenNotesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.seenNotes,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SeenNotesTableFilterComposer(
+            $db: $db,
+            $table: $db.seenNotes,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4548,6 +5203,56 @@ class $$AccountsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> noteProbeStatesRefs<T extends Object>(
+    Expression<T> Function($$NoteProbeStatesTableAnnotationComposer a) f,
+  ) {
+    final $$NoteProbeStatesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.noteProbeStates,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NoteProbeStatesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.noteProbeStates,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> seenNotesRefs<T extends Object>(
+    Expression<T> Function($$SeenNotesTableAnnotationComposer a) f,
+  ) {
+    final $$SeenNotesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.seenNotes,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SeenNotesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.seenNotes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -4568,6 +5273,8 @@ class $$AccountsTableTableManager
             bool notificationsRefs,
             bool relationsRefs,
             bool noteNotificationsRefs,
+            bool noteProbeStatesRefs,
+            bool seenNotesRefs,
           })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
@@ -4655,6 +5362,8 @@ class $$AccountsTableTableManager
                 notificationsRefs = false,
                 relationsRefs = false,
                 noteNotificationsRefs = false,
+                noteProbeStatesRefs = false,
+                seenNotesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -4663,6 +5372,8 @@ class $$AccountsTableTableManager
                     if (notificationsRefs) db.notifications,
                     if (relationsRefs) db.relations,
                     if (noteNotificationsRefs) db.noteNotifications,
+                    if (noteProbeStatesRefs) db.noteProbeStates,
+                    if (seenNotesRefs) db.seenNotes,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -4747,6 +5458,46 @@ class $$AccountsTableTableManager
                           referencedColumn: 'account_id',
                           typedResults: items,
                         ),
+                      if (noteProbeStatesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          NoteProbeStateRow,
+                          $NoteProbeStatesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._noteProbeStatesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).noteProbeStatesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
+                      if (seenNotesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          SeenNoteRow,
+                          $SeenNotesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._seenNotesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).seenNotesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -4772,6 +5523,8 @@ typedef $$AccountsTableProcessedTableManager =
         bool notificationsRefs,
         bool relationsRefs,
         bool noteNotificationsRefs,
+        bool noteProbeStatesRefs,
+        bool seenNotesRefs,
       })
     >;
 typedef $$DraftsTableCreateCompanionBuilder = DraftsCompanion Function({
@@ -6788,6 +7541,571 @@ typedef $$NoteNotificationsTableProcessedTableManager =
       NoteNotificationRow,
       PrefetchHooks Function({bool accountId})
     >;
+typedef $$NoteProbeStatesTableCreateCompanionBuilder =
+    NoteProbeStatesCompanion Function({
+      required String accountId,
+      required String myNoteId,
+      required int probedAt,
+      Value<int> rowid,
+    });
+typedef $$NoteProbeStatesTableUpdateCompanionBuilder =
+    NoteProbeStatesCompanion Function({
+      Value<String> accountId,
+      Value<String> myNoteId,
+      Value<int> probedAt,
+      Value<int> rowid,
+    });
+
+final class $$NoteProbeStatesTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $NoteProbeStatesTable,
+          NoteProbeStateRow
+        > {
+  $$NoteProbeStatesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('note_probe_state__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NoteProbeStatesTableFilterComposer
+    extends Composer<_$AppDatabase, $NoteProbeStatesTable> {
+  $$NoteProbeStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get myNoteId => $composableBuilder(
+    column: $table.myNoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get probedAt => $composableBuilder(
+    column: $table.probedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NoteProbeStatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $NoteProbeStatesTable> {
+  $$NoteProbeStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get myNoteId => $composableBuilder(
+    column: $table.myNoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get probedAt => $composableBuilder(
+    column: $table.probedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NoteProbeStatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NoteProbeStatesTable> {
+  $$NoteProbeStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get myNoteId =>
+      $composableBuilder(column: $table.myNoteId, builder: (column) => column);
+
+  GeneratedColumn<int> get probedAt =>
+      $composableBuilder(column: $table.probedAt, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NoteProbeStatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NoteProbeStatesTable,
+          NoteProbeStateRow,
+          $$NoteProbeStatesTableFilterComposer,
+          $$NoteProbeStatesTableOrderingComposer,
+          $$NoteProbeStatesTableAnnotationComposer,
+          $$NoteProbeStatesTableCreateCompanionBuilder,
+          $$NoteProbeStatesTableUpdateCompanionBuilder,
+          (NoteProbeStateRow, $$NoteProbeStatesTableReferences),
+          NoteProbeStateRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$NoteProbeStatesTableTableManager(
+    _$AppDatabase db,
+    $NoteProbeStatesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NoteProbeStatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NoteProbeStatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NoteProbeStatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> accountId = const Value.absent(),
+                Value<String> myNoteId = const Value.absent(),
+                Value<int> probedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => NoteProbeStatesCompanion(
+                accountId: accountId,
+                myNoteId: myNoteId,
+                probedAt: probedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String accountId,
+                required String myNoteId,
+                required int probedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => NoteProbeStatesCompanion.insert(
+                accountId: accountId,
+                myNoteId: myNoteId,
+                probedAt: probedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$NoteProbeStatesTable, NoteProbeStateRow>(table),
+                  $$NoteProbeStatesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$NoteProbeStatesTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn: $$NoteProbeStatesTableReferences
+                            ._accountIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NoteProbeStatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NoteProbeStatesTable,
+      NoteProbeStateRow,
+      $$NoteProbeStatesTableFilterComposer,
+      $$NoteProbeStatesTableOrderingComposer,
+      $$NoteProbeStatesTableAnnotationComposer,
+      $$NoteProbeStatesTableCreateCompanionBuilder,
+      $$NoteProbeStatesTableUpdateCompanionBuilder,
+      (NoteProbeStateRow, $$NoteProbeStatesTableReferences),
+      NoteProbeStateRow,
+      PrefetchHooks Function({bool accountId})
+    >;
+typedef $$SeenNotesTableCreateCompanionBuilder = SeenNotesCompanion Function({
+  required String accountId,
+  required String noteId,
+  required int firstSeenAt,
+  Value<int> rowid,
+});
+typedef $$SeenNotesTableUpdateCompanionBuilder = SeenNotesCompanion Function({
+  Value<String> accountId,
+  Value<String> noteId,
+  Value<int> firstSeenAt,
+  Value<int> rowid,
+});
+
+final class $$SeenNotesTableReferences
+    extends BaseReferences<_$AppDatabase, $SeenNotesTable, SeenNoteRow> {
+  $$SeenNotesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('seen_notes__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SeenNotesTableFilterComposer
+    extends Composer<_$AppDatabase, $SeenNotesTable> {
+  $$SeenNotesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SeenNotesTableOrderingComposer
+    extends Composer<_$AppDatabase, $SeenNotesTable> {
+  $$SeenNotesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SeenNotesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SeenNotesTable> {
+  $$SeenNotesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get noteId =>
+      $composableBuilder(column: $table.noteId, builder: (column) => column);
+
+  GeneratedColumn<int> get firstSeenAt => $composableBuilder(
+    column: $table.firstSeenAt,
+    builder: (column) => column,
+  );
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SeenNotesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SeenNotesTable,
+          SeenNoteRow,
+          $$SeenNotesTableFilterComposer,
+          $$SeenNotesTableOrderingComposer,
+          $$SeenNotesTableAnnotationComposer,
+          $$SeenNotesTableCreateCompanionBuilder,
+          $$SeenNotesTableUpdateCompanionBuilder,
+          (SeenNoteRow, $$SeenNotesTableReferences),
+          SeenNoteRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$SeenNotesTableTableManager(_$AppDatabase db, $SeenNotesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SeenNotesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SeenNotesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SeenNotesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> accountId = const Value.absent(),
+                Value<String> noteId = const Value.absent(),
+                Value<int> firstSeenAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SeenNotesCompanion(
+                accountId: accountId,
+                noteId: noteId,
+                firstSeenAt: firstSeenAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String accountId,
+                required String noteId,
+                required int firstSeenAt,
+                Value<int> rowid = const Value.absent(),
+              }) => SeenNotesCompanion.insert(
+                accountId: accountId,
+                noteId: noteId,
+                firstSeenAt: firstSeenAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SeenNotesTable, SeenNoteRow>(table),
+                  $$SeenNotesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$SeenNotesTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn: $$SeenNotesTableReferences
+                            ._accountIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SeenNotesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SeenNotesTable,
+      SeenNoteRow,
+      $$SeenNotesTableFilterComposer,
+      $$SeenNotesTableOrderingComposer,
+      $$SeenNotesTableAnnotationComposer,
+      $$SeenNotesTableCreateCompanionBuilder,
+      $$SeenNotesTableUpdateCompanionBuilder,
+      (SeenNoteRow, $$SeenNotesTableReferences),
+      SeenNoteRow,
+      PrefetchHooks Function({bool accountId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -6804,4 +8122,8 @@ class $AppDatabaseManager {
       $$RelationsTableTableManager(_db, _db.relations);
   $$NoteNotificationsTableTableManager get noteNotifications =>
       $$NoteNotificationsTableTableManager(_db, _db.noteNotifications);
+  $$NoteProbeStatesTableTableManager get noteProbeStates =>
+      $$NoteProbeStatesTableTableManager(_db, _db.noteProbeStates);
+  $$SeenNotesTableTableManager get seenNotes =>
+      $$SeenNotesTableTableManager(_db, _db.seenNotes);
 }
