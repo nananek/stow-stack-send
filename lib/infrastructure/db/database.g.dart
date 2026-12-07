@@ -106,6 +106,17 @@ class $AccountsTable extends Accounts
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _lastNotificationFetchedAtMeta =
+      const VerificationMeta('lastNotificationFetchedAt');
+  @override
+  late final GeneratedColumn<int> lastNotificationFetchedAt =
+      GeneratedColumn<int>(
+        'last_notification_fetched_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.int,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -117,6 +128,7 @@ class $AccountsTable extends Accounts
     tokenRef,
     addedAt,
     isPrimary,
+    lastNotificationFetchedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -196,6 +208,15 @@ class $AccountsTable extends Accounts
         isPrimary.isAcceptableOrUnknown(data['is_primary']!, _isPrimaryMeta),
       );
     }
+    if (data.containsKey('last_notification_fetched_at')) {
+      context.handle(
+        _lastNotificationFetchedAtMeta,
+        lastNotificationFetchedAt.isAcceptableOrUnknown(
+          data['last_notification_fetched_at']!,
+          _lastNotificationFetchedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -241,6 +262,10 @@ class $AccountsTable extends Accounts
         DriftSqlType.bool,
         data['${effectivePrefix}is_primary'],
       )!,
+      lastNotificationFetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_notification_fetched_at'],
+      ),
     );
   }
 
@@ -260,6 +285,12 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
   final String tokenRef;
   final int addedAt;
   final bool isPrimary;
+
+  /// 通知の取得カーソル（design §2.1）。ms。
+  ///
+  /// 追加時に `now` を入れ、以降は取得が終わるたびに進める。null は
+  /// 「まだ 1 度も取っていない」で、初回は `now` を入れて過去を遡らない。
+  final int? lastNotificationFetchedAt;
   const AccountRow({
     required this.id,
     required this.host,
@@ -270,6 +301,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     required this.tokenRef,
     required this.addedAt,
     required this.isPrimary,
+    this.lastNotificationFetchedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -287,6 +319,11 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     map['token_ref'] = Variable<String>(tokenRef);
     map['added_at'] = Variable<int>(addedAt);
     map['is_primary'] = Variable<bool>(isPrimary);
+    if (!nullToAbsent || lastNotificationFetchedAt != null) {
+      map['last_notification_fetched_at'] = Variable<int>(
+        lastNotificationFetchedAt,
+      );
+    }
     return map;
   }
 
@@ -305,6 +342,10 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       tokenRef: Value(tokenRef),
       addedAt: Value(addedAt),
       isPrimary: Value(isPrimary),
+      lastNotificationFetchedAt:
+          lastNotificationFetchedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastNotificationFetchedAt),
     );
   }
 
@@ -323,6 +364,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       tokenRef: serializer.fromJson<String>(json['tokenRef']),
       addedAt: serializer.fromJson<int>(json['addedAt']),
       isPrimary: serializer.fromJson<bool>(json['isPrimary']),
+      lastNotificationFetchedAt: serializer.fromJson<int?>(
+        json['lastNotificationFetchedAt'],
+      ),
     );
   }
   @override
@@ -338,6 +382,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       'tokenRef': serializer.toJson<String>(tokenRef),
       'addedAt': serializer.toJson<int>(addedAt),
       'isPrimary': serializer.toJson<bool>(isPrimary),
+      'lastNotificationFetchedAt': serializer.toJson<int?>(
+        lastNotificationFetchedAt,
+      ),
     };
   }
 
@@ -351,6 +398,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     String? tokenRef,
     int? addedAt,
     bool? isPrimary,
+    Value<int?> lastNotificationFetchedAt = const Value.absent(),
   }) => AccountRow(
     id: id ?? this.id,
     host: host ?? this.host,
@@ -361,6 +409,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     tokenRef: tokenRef ?? this.tokenRef,
     addedAt: addedAt ?? this.addedAt,
     isPrimary: isPrimary ?? this.isPrimary,
+    lastNotificationFetchedAt: lastNotificationFetchedAt.present
+        ? lastNotificationFetchedAt.value
+        : this.lastNotificationFetchedAt,
   );
   AccountRow copyWithCompanion(AccountsCompanion data) {
     return AccountRow(
@@ -375,6 +426,9 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
       tokenRef: data.tokenRef.present ? data.tokenRef.value : this.tokenRef,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       isPrimary: data.isPrimary.present ? data.isPrimary.value : this.isPrimary,
+      lastNotificationFetchedAt: data.lastNotificationFetchedAt.present
+          ? data.lastNotificationFetchedAt.value
+          : this.lastNotificationFetchedAt,
     );
   }
 
@@ -389,7 +443,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           ..write('avatarUrl: $avatarUrl, ')
           ..write('tokenRef: $tokenRef, ')
           ..write('addedAt: $addedAt, ')
-          ..write('isPrimary: $isPrimary')
+          ..write('isPrimary: $isPrimary, ')
+          ..write('lastNotificationFetchedAt: $lastNotificationFetchedAt')
           ..write(')'))
         .toString();
   }
@@ -405,6 +460,7 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
     tokenRef,
     addedAt,
     isPrimary,
+    lastNotificationFetchedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -418,7 +474,8 @@ class AccountRow extends DataClass implements Insertable<AccountRow> {
           other.avatarUrl == this.avatarUrl &&
           other.tokenRef == this.tokenRef &&
           other.addedAt == this.addedAt &&
-          other.isPrimary == this.isPrimary);
+          other.isPrimary == this.isPrimary &&
+          other.lastNotificationFetchedAt == this.lastNotificationFetchedAt);
 }
 
 class AccountsCompanion extends UpdateCompanion<AccountRow> {
@@ -431,6 +488,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
   final Value<String> tokenRef;
   final Value<int> addedAt;
   final Value<bool> isPrimary;
+  final Value<int?> lastNotificationFetchedAt;
   final Value<int> rowid;
   const AccountsCompanion({
     this.id = const Value.absent(),
@@ -442,6 +500,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     this.tokenRef = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.isPrimary = const Value.absent(),
+    this.lastNotificationFetchedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   AccountsCompanion.insert({
@@ -454,6 +513,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     required String tokenRef,
     required int addedAt,
     this.isPrimary = const Value.absent(),
+    this.lastNotificationFetchedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        host = Value(host),
@@ -471,6 +531,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Expression<String>? tokenRef,
     Expression<int>? addedAt,
     Expression<bool>? isPrimary,
+    Expression<int>? lastNotificationFetchedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -483,6 +544,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       if (tokenRef != null) 'token_ref': tokenRef,
       if (addedAt != null) 'added_at': addedAt,
       if (isPrimary != null) 'is_primary': isPrimary,
+      if (lastNotificationFetchedAt != null)
+        'last_notification_fetched_at': lastNotificationFetchedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -497,6 +560,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     Value<String>? tokenRef,
     Value<int>? addedAt,
     Value<bool>? isPrimary,
+    Value<int?>? lastNotificationFetchedAt,
     Value<int>? rowid,
   }) {
     return AccountsCompanion(
@@ -509,6 +573,8 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
       tokenRef: tokenRef ?? this.tokenRef,
       addedAt: addedAt ?? this.addedAt,
       isPrimary: isPrimary ?? this.isPrimary,
+      lastNotificationFetchedAt:
+          lastNotificationFetchedAt ?? this.lastNotificationFetchedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -543,6 +609,11 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
     if (isPrimary.present) {
       map['is_primary'] = Variable<bool>(isPrimary.value);
     }
+    if (lastNotificationFetchedAt.present) {
+      map['last_notification_fetched_at'] = Variable<int>(
+        lastNotificationFetchedAt.value,
+      );
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -561,6 +632,7 @@ class AccountsCompanion extends UpdateCompanion<AccountRow> {
           ..write('tokenRef: $tokenRef, ')
           ..write('addedAt: $addedAt, ')
           ..write('isPrimary: $isPrimary, ')
+          ..write('lastNotificationFetchedAt: $lastNotificationFetchedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2002,15 +2074,1183 @@ class AppSettingsCompanion extends UpdateCompanion<SettingsRow> {
   }
 }
 
+class $NotificationsTable extends Notifications
+    with TableInfo<$NotificationsTable, NotificationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NotificationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _notificationIdMeta = const VerificationMeta(
+    'notificationId',
+  );
+  @override
+  late final GeneratedColumn<String> notificationId = GeneratedColumn<String>(
+    'notification_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _noteIdMeta = const VerificationMeta('noteId');
+  @override
+  late final GeneratedColumn<String> noteId = GeneratedColumn<String>(
+    'note_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _myNoteIdMeta = const VerificationMeta(
+    'myNoteId',
+  );
+  @override
+  late final GeneratedColumn<String> myNoteId = GeneratedColumn<String>(
+    'my_note_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _reactionMeta = const VerificationMeta(
+    'reaction',
+  );
+  @override
+  late final GeneratedColumn<String> reaction = GeneratedColumn<String>(
+    'reaction',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _payloadJsonMeta = const VerificationMeta(
+    'payloadJson',
+  );
+  @override
+  late final GeneratedColumn<String> payloadJson = GeneratedColumn<String>(
+    'payload_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<int> fetchedAt = GeneratedColumn<int>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    accountId,
+    notificationId,
+    type,
+    userId,
+    noteId,
+    myNoteId,
+    reaction,
+    payloadJson,
+    createdAt,
+    fetchedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'notifications';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NotificationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('notification_id')) {
+      context.handle(
+        _notificationIdMeta,
+        notificationId.isAcceptableOrUnknown(
+          data['notification_id']!,
+          _notificationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_notificationIdMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(
+        _typeMeta,
+        type.isAcceptableOrUnknown(data['type']!, _typeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    }
+    if (data.containsKey('note_id')) {
+      context.handle(
+        _noteIdMeta,
+        noteId.isAcceptableOrUnknown(data['note_id']!, _noteIdMeta),
+      );
+    }
+    if (data.containsKey('my_note_id')) {
+      context.handle(
+        _myNoteIdMeta,
+        myNoteId.isAcceptableOrUnknown(data['my_note_id']!, _myNoteIdMeta),
+      );
+    }
+    if (data.containsKey('reaction')) {
+      context.handle(
+        _reactionMeta,
+        reaction.isAcceptableOrUnknown(data['reaction']!, _reactionMeta),
+      );
+    }
+    if (data.containsKey('payload_json')) {
+      context.handle(
+        _payloadJsonMeta,
+        payloadJson.isAcceptableOrUnknown(
+          data['payload_json']!,
+          _payloadJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_payloadJsonMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  NotificationRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NotificationRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      notificationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}notification_id'],
+      )!,
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      ),
+      noteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}note_id'],
+      ),
+      myNoteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}my_note_id'],
+      ),
+      reaction: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reaction'],
+      ),
+      payloadJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}payload_json'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+    );
+  }
+
+  @override
+  $NotificationsTable createAlias(String alias) {
+    return $NotificationsTable(attachedDatabase, alias);
+  }
+}
+
+class NotificationRow extends DataClass implements Insertable<NotificationRow> {
+  final String id;
+  final String accountId;
+  final String notificationId;
+  final String type;
+  final String? userId;
+  final String? noteId;
+  final String? myNoteId;
+  final String? reaction;
+
+  /// `i/notifications` の 1 件をそのまま。返信・引用の本文や CW を読む。
+  final String payloadJson;
+
+  /// 通知の時刻（ms）。サーバーの `createdAt`。
+  final int createdAt;
+
+  /// 端末に取り込んだ時刻（ms）。
+  final int fetchedAt;
+  const NotificationRow({
+    required this.id,
+    required this.accountId,
+    required this.notificationId,
+    required this.type,
+    this.userId,
+    this.noteId,
+    this.myNoteId,
+    this.reaction,
+    required this.payloadJson,
+    required this.createdAt,
+    required this.fetchedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['account_id'] = Variable<String>(accountId);
+    map['notification_id'] = Variable<String>(notificationId);
+    map['type'] = Variable<String>(type);
+    if (!nullToAbsent || userId != null) {
+      map['user_id'] = Variable<String>(userId);
+    }
+    if (!nullToAbsent || noteId != null) {
+      map['note_id'] = Variable<String>(noteId);
+    }
+    if (!nullToAbsent || myNoteId != null) {
+      map['my_note_id'] = Variable<String>(myNoteId);
+    }
+    if (!nullToAbsent || reaction != null) {
+      map['reaction'] = Variable<String>(reaction);
+    }
+    map['payload_json'] = Variable<String>(payloadJson);
+    map['created_at'] = Variable<int>(createdAt);
+    map['fetched_at'] = Variable<int>(fetchedAt);
+    return map;
+  }
+
+  NotificationsCompanion toCompanion(bool nullToAbsent) {
+    return NotificationsCompanion(
+      id: Value(id),
+      accountId: Value(accountId),
+      notificationId: Value(notificationId),
+      type: Value(type),
+      userId: userId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userId),
+      noteId: noteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(noteId),
+      myNoteId: myNoteId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(myNoteId),
+      reaction: reaction == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reaction),
+      payloadJson: Value(payloadJson),
+      createdAt: Value(createdAt),
+      fetchedAt: Value(fetchedAt),
+    );
+  }
+
+  factory NotificationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NotificationRow(
+      id: serializer.fromJson<String>(json['id']),
+      accountId: serializer.fromJson<String>(json['accountId']),
+      notificationId: serializer.fromJson<String>(json['notificationId']),
+      type: serializer.fromJson<String>(json['type']),
+      userId: serializer.fromJson<String?>(json['userId']),
+      noteId: serializer.fromJson<String?>(json['noteId']),
+      myNoteId: serializer.fromJson<String?>(json['myNoteId']),
+      reaction: serializer.fromJson<String?>(json['reaction']),
+      payloadJson: serializer.fromJson<String>(json['payloadJson']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'accountId': serializer.toJson<String>(accountId),
+      'notificationId': serializer.toJson<String>(notificationId),
+      'type': serializer.toJson<String>(type),
+      'userId': serializer.toJson<String?>(userId),
+      'noteId': serializer.toJson<String?>(noteId),
+      'myNoteId': serializer.toJson<String?>(myNoteId),
+      'reaction': serializer.toJson<String?>(reaction),
+      'payloadJson': serializer.toJson<String>(payloadJson),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'fetchedAt': serializer.toJson<int>(fetchedAt),
+    };
+  }
+
+  NotificationRow copyWith({
+    String? id,
+    String? accountId,
+    String? notificationId,
+    String? type,
+    Value<String?> userId = const Value.absent(),
+    Value<String?> noteId = const Value.absent(),
+    Value<String?> myNoteId = const Value.absent(),
+    Value<String?> reaction = const Value.absent(),
+    String? payloadJson,
+    int? createdAt,
+    int? fetchedAt,
+  }) => NotificationRow(
+    id: id ?? this.id,
+    accountId: accountId ?? this.accountId,
+    notificationId: notificationId ?? this.notificationId,
+    type: type ?? this.type,
+    userId: userId.present ? userId.value : this.userId,
+    noteId: noteId.present ? noteId.value : this.noteId,
+    myNoteId: myNoteId.present ? myNoteId.value : this.myNoteId,
+    reaction: reaction.present ? reaction.value : this.reaction,
+    payloadJson: payloadJson ?? this.payloadJson,
+    createdAt: createdAt ?? this.createdAt,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+  );
+  NotificationRow copyWithCompanion(NotificationsCompanion data) {
+    return NotificationRow(
+      id: data.id.present ? data.id.value : this.id,
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      notificationId: data.notificationId.present
+          ? data.notificationId.value
+          : this.notificationId,
+      type: data.type.present ? data.type.value : this.type,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      noteId: data.noteId.present ? data.noteId.value : this.noteId,
+      myNoteId: data.myNoteId.present ? data.myNoteId.value : this.myNoteId,
+      reaction: data.reaction.present ? data.reaction.value : this.reaction,
+      payloadJson: data.payloadJson.present
+          ? data.payloadJson.value
+          : this.payloadJson,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotificationRow(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('notificationId: $notificationId, ')
+          ..write('type: $type, ')
+          ..write('userId: $userId, ')
+          ..write('noteId: $noteId, ')
+          ..write('myNoteId: $myNoteId, ')
+          ..write('reaction: $reaction, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    accountId,
+    notificationId,
+    type,
+    userId,
+    noteId,
+    myNoteId,
+    reaction,
+    payloadJson,
+    createdAt,
+    fetchedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NotificationRow &&
+          other.id == this.id &&
+          other.accountId == this.accountId &&
+          other.notificationId == this.notificationId &&
+          other.type == this.type &&
+          other.userId == this.userId &&
+          other.noteId == this.noteId &&
+          other.myNoteId == this.myNoteId &&
+          other.reaction == this.reaction &&
+          other.payloadJson == this.payloadJson &&
+          other.createdAt == this.createdAt &&
+          other.fetchedAt == this.fetchedAt);
+}
+
+class NotificationsCompanion extends UpdateCompanion<NotificationRow> {
+  final Value<String> id;
+  final Value<String> accountId;
+  final Value<String> notificationId;
+  final Value<String> type;
+  final Value<String?> userId;
+  final Value<String?> noteId;
+  final Value<String?> myNoteId;
+  final Value<String?> reaction;
+  final Value<String> payloadJson;
+  final Value<int> createdAt;
+  final Value<int> fetchedAt;
+  final Value<int> rowid;
+  const NotificationsCompanion({
+    this.id = const Value.absent(),
+    this.accountId = const Value.absent(),
+    this.notificationId = const Value.absent(),
+    this.type = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.noteId = const Value.absent(),
+    this.myNoteId = const Value.absent(),
+    this.reaction = const Value.absent(),
+    this.payloadJson = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NotificationsCompanion.insert({
+    required String id,
+    required String accountId,
+    required String notificationId,
+    required String type,
+    this.userId = const Value.absent(),
+    this.noteId = const Value.absent(),
+    this.myNoteId = const Value.absent(),
+    this.reaction = const Value.absent(),
+    required String payloadJson,
+    required int createdAt,
+    required int fetchedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       accountId = Value(accountId),
+       notificationId = Value(notificationId),
+       type = Value(type),
+       payloadJson = Value(payloadJson),
+       createdAt = Value(createdAt),
+       fetchedAt = Value(fetchedAt);
+  static Insertable<NotificationRow> custom({
+    Expression<String>? id,
+    Expression<String>? accountId,
+    Expression<String>? notificationId,
+    Expression<String>? type,
+    Expression<String>? userId,
+    Expression<String>? noteId,
+    Expression<String>? myNoteId,
+    Expression<String>? reaction,
+    Expression<String>? payloadJson,
+    Expression<int>? createdAt,
+    Expression<int>? fetchedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (accountId != null) 'account_id': accountId,
+      if (notificationId != null) 'notification_id': notificationId,
+      if (type != null) 'type': type,
+      if (userId != null) 'user_id': userId,
+      if (noteId != null) 'note_id': noteId,
+      if (myNoteId != null) 'my_note_id': myNoteId,
+      if (reaction != null) 'reaction': reaction,
+      if (payloadJson != null) 'payload_json': payloadJson,
+      if (createdAt != null) 'created_at': createdAt,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NotificationsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? accountId,
+    Value<String>? notificationId,
+    Value<String>? type,
+    Value<String?>? userId,
+    Value<String?>? noteId,
+    Value<String?>? myNoteId,
+    Value<String?>? reaction,
+    Value<String>? payloadJson,
+    Value<int>? createdAt,
+    Value<int>? fetchedAt,
+    Value<int>? rowid,
+  }) {
+    return NotificationsCompanion(
+      id: id ?? this.id,
+      accountId: accountId ?? this.accountId,
+      notificationId: notificationId ?? this.notificationId,
+      type: type ?? this.type,
+      userId: userId ?? this.userId,
+      noteId: noteId ?? this.noteId,
+      myNoteId: myNoteId ?? this.myNoteId,
+      reaction: reaction ?? this.reaction,
+      payloadJson: payloadJson ?? this.payloadJson,
+      createdAt: createdAt ?? this.createdAt,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (notificationId.present) {
+      map['notification_id'] = Variable<String>(notificationId.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (noteId.present) {
+      map['note_id'] = Variable<String>(noteId.value);
+    }
+    if (myNoteId.present) {
+      map['my_note_id'] = Variable<String>(myNoteId.value);
+    }
+    if (reaction.present) {
+      map['reaction'] = Variable<String>(reaction.value);
+    }
+    if (payloadJson.present) {
+      map['payload_json'] = Variable<String>(payloadJson.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<int>(fetchedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NotificationsCompanion(')
+          ..write('id: $id, ')
+          ..write('accountId: $accountId, ')
+          ..write('notificationId: $notificationId, ')
+          ..write('type: $type, ')
+          ..write('userId: $userId, ')
+          ..write('noteId: $noteId, ')
+          ..write('myNoteId: $myNoteId, ')
+          ..write('reaction: $reaction, ')
+          ..write('payloadJson: $payloadJson, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RelationsTable extends Relations
+    with TableInfo<$RelationsTable, RelationRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RelationsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountIdMeta = const VerificationMeta(
+    'accountId',
+  );
+  @override
+  late final GeneratedColumn<String> accountId = GeneratedColumn<String>(
+    'account_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES accounts (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _isFollowingMeta = const VerificationMeta(
+    'isFollowing',
+  );
+  @override
+  late final GeneratedColumn<bool> isFollowing = GeneratedColumn<bool>(
+    'is_following',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_following" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isFollowedMeta = const VerificationMeta(
+    'isFollowed',
+  );
+  @override
+  late final GeneratedColumn<bool> isFollowed = GeneratedColumn<bool>(
+    'is_followed',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_followed" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isBlockingMeta = const VerificationMeta(
+    'isBlocking',
+  );
+  @override
+  late final GeneratedColumn<bool> isBlocking = GeneratedColumn<bool>(
+    'is_blocking',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_blocking" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _isBlockedMeta = const VerificationMeta(
+    'isBlocked',
+  );
+  @override
+  late final GeneratedColumn<bool> isBlocked = GeneratedColumn<bool>(
+    'is_blocked',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_blocked" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _cachedAtMeta = const VerificationMeta(
+    'cachedAt',
+  );
+  @override
+  late final GeneratedColumn<int> cachedAt = GeneratedColumn<int>(
+    'cached_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    accountId,
+    userId,
+    isFollowing,
+    isFollowed,
+    isBlocking,
+    isBlocked,
+    cachedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'relations';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RelationRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_id')) {
+      context.handle(
+        _accountIdMeta,
+        accountId.isAcceptableOrUnknown(data['account_id']!, _accountIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('is_following')) {
+      context.handle(
+        _isFollowingMeta,
+        isFollowing.isAcceptableOrUnknown(
+          data['is_following']!,
+          _isFollowingMeta,
+        ),
+      );
+    }
+    if (data.containsKey('is_followed')) {
+      context.handle(
+        _isFollowedMeta,
+        isFollowed.isAcceptableOrUnknown(data['is_followed']!, _isFollowedMeta),
+      );
+    }
+    if (data.containsKey('is_blocking')) {
+      context.handle(
+        _isBlockingMeta,
+        isBlocking.isAcceptableOrUnknown(data['is_blocking']!, _isBlockingMeta),
+      );
+    }
+    if (data.containsKey('is_blocked')) {
+      context.handle(
+        _isBlockedMeta,
+        isBlocked.isAcceptableOrUnknown(data['is_blocked']!, _isBlockedMeta),
+      );
+    }
+    if (data.containsKey('cached_at')) {
+      context.handle(
+        _cachedAtMeta,
+        cachedAt.isAcceptableOrUnknown(data['cached_at']!, _cachedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_cachedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountId, userId};
+  @override
+  RelationRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RelationRow(
+      accountId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      isFollowing: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_following'],
+      )!,
+      isFollowed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_followed'],
+      )!,
+      isBlocking: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_blocking'],
+      )!,
+      isBlocked: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_blocked'],
+      )!,
+      cachedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}cached_at'],
+      )!,
+    );
+  }
+
+  @override
+  $RelationsTable createAlias(String alias) {
+    return $RelationsTable(attachedDatabase, alias);
+  }
+}
+
+class RelationRow extends DataClass implements Insertable<RelationRow> {
+  final String accountId;
+  final String userId;
+  final bool isFollowing;
+  final bool isFollowed;
+  final bool isBlocking;
+  final bool isBlocked;
+
+  /// 取得した時刻（ms）。24 時間を過ぎたら取り直す。
+  final int cachedAt;
+  const RelationRow({
+    required this.accountId,
+    required this.userId,
+    required this.isFollowing,
+    required this.isFollowed,
+    required this.isBlocking,
+    required this.isBlocked,
+    required this.cachedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_id'] = Variable<String>(accountId);
+    map['user_id'] = Variable<String>(userId);
+    map['is_following'] = Variable<bool>(isFollowing);
+    map['is_followed'] = Variable<bool>(isFollowed);
+    map['is_blocking'] = Variable<bool>(isBlocking);
+    map['is_blocked'] = Variable<bool>(isBlocked);
+    map['cached_at'] = Variable<int>(cachedAt);
+    return map;
+  }
+
+  RelationsCompanion toCompanion(bool nullToAbsent) {
+    return RelationsCompanion(
+      accountId: Value(accountId),
+      userId: Value(userId),
+      isFollowing: Value(isFollowing),
+      isFollowed: Value(isFollowed),
+      isBlocking: Value(isBlocking),
+      isBlocked: Value(isBlocked),
+      cachedAt: Value(cachedAt),
+    );
+  }
+
+  factory RelationRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RelationRow(
+      accountId: serializer.fromJson<String>(json['accountId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      isFollowing: serializer.fromJson<bool>(json['isFollowing']),
+      isFollowed: serializer.fromJson<bool>(json['isFollowed']),
+      isBlocking: serializer.fromJson<bool>(json['isBlocking']),
+      isBlocked: serializer.fromJson<bool>(json['isBlocked']),
+      cachedAt: serializer.fromJson<int>(json['cachedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountId': serializer.toJson<String>(accountId),
+      'userId': serializer.toJson<String>(userId),
+      'isFollowing': serializer.toJson<bool>(isFollowing),
+      'isFollowed': serializer.toJson<bool>(isFollowed),
+      'isBlocking': serializer.toJson<bool>(isBlocking),
+      'isBlocked': serializer.toJson<bool>(isBlocked),
+      'cachedAt': serializer.toJson<int>(cachedAt),
+    };
+  }
+
+  RelationRow copyWith({
+    String? accountId,
+    String? userId,
+    bool? isFollowing,
+    bool? isFollowed,
+    bool? isBlocking,
+    bool? isBlocked,
+    int? cachedAt,
+  }) => RelationRow(
+    accountId: accountId ?? this.accountId,
+    userId: userId ?? this.userId,
+    isFollowing: isFollowing ?? this.isFollowing,
+    isFollowed: isFollowed ?? this.isFollowed,
+    isBlocking: isBlocking ?? this.isBlocking,
+    isBlocked: isBlocked ?? this.isBlocked,
+    cachedAt: cachedAt ?? this.cachedAt,
+  );
+  RelationRow copyWithCompanion(RelationsCompanion data) {
+    return RelationRow(
+      accountId: data.accountId.present ? data.accountId.value : this.accountId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      isFollowing: data.isFollowing.present
+          ? data.isFollowing.value
+          : this.isFollowing,
+      isFollowed: data.isFollowed.present
+          ? data.isFollowed.value
+          : this.isFollowed,
+      isBlocking: data.isBlocking.present
+          ? data.isBlocking.value
+          : this.isBlocking,
+      isBlocked: data.isBlocked.present ? data.isBlocked.value : this.isBlocked,
+      cachedAt: data.cachedAt.present ? data.cachedAt.value : this.cachedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RelationRow(')
+          ..write('accountId: $accountId, ')
+          ..write('userId: $userId, ')
+          ..write('isFollowing: $isFollowing, ')
+          ..write('isFollowed: $isFollowed, ')
+          ..write('isBlocking: $isBlocking, ')
+          ..write('isBlocked: $isBlocked, ')
+          ..write('cachedAt: $cachedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    accountId,
+    userId,
+    isFollowing,
+    isFollowed,
+    isBlocking,
+    isBlocked,
+    cachedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RelationRow &&
+          other.accountId == this.accountId &&
+          other.userId == this.userId &&
+          other.isFollowing == this.isFollowing &&
+          other.isFollowed == this.isFollowed &&
+          other.isBlocking == this.isBlocking &&
+          other.isBlocked == this.isBlocked &&
+          other.cachedAt == this.cachedAt);
+}
+
+class RelationsCompanion extends UpdateCompanion<RelationRow> {
+  final Value<String> accountId;
+  final Value<String> userId;
+  final Value<bool> isFollowing;
+  final Value<bool> isFollowed;
+  final Value<bool> isBlocking;
+  final Value<bool> isBlocked;
+  final Value<int> cachedAt;
+  final Value<int> rowid;
+  const RelationsCompanion({
+    this.accountId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.isFollowing = const Value.absent(),
+    this.isFollowed = const Value.absent(),
+    this.isBlocking = const Value.absent(),
+    this.isBlocked = const Value.absent(),
+    this.cachedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RelationsCompanion.insert({
+    required String accountId,
+    required String userId,
+    this.isFollowing = const Value.absent(),
+    this.isFollowed = const Value.absent(),
+    this.isBlocking = const Value.absent(),
+    this.isBlocked = const Value.absent(),
+    required int cachedAt,
+    this.rowid = const Value.absent(),
+  }) : accountId = Value(accountId),
+       userId = Value(userId),
+       cachedAt = Value(cachedAt);
+  static Insertable<RelationRow> custom({
+    Expression<String>? accountId,
+    Expression<String>? userId,
+    Expression<bool>? isFollowing,
+    Expression<bool>? isFollowed,
+    Expression<bool>? isBlocking,
+    Expression<bool>? isBlocked,
+    Expression<int>? cachedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (accountId != null) 'account_id': accountId,
+      if (userId != null) 'user_id': userId,
+      if (isFollowing != null) 'is_following': isFollowing,
+      if (isFollowed != null) 'is_followed': isFollowed,
+      if (isBlocking != null) 'is_blocking': isBlocking,
+      if (isBlocked != null) 'is_blocked': isBlocked,
+      if (cachedAt != null) 'cached_at': cachedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RelationsCompanion copyWith({
+    Value<String>? accountId,
+    Value<String>? userId,
+    Value<bool>? isFollowing,
+    Value<bool>? isFollowed,
+    Value<bool>? isBlocking,
+    Value<bool>? isBlocked,
+    Value<int>? cachedAt,
+    Value<int>? rowid,
+  }) {
+    return RelationsCompanion(
+      accountId: accountId ?? this.accountId,
+      userId: userId ?? this.userId,
+      isFollowing: isFollowing ?? this.isFollowing,
+      isFollowed: isFollowed ?? this.isFollowed,
+      isBlocking: isBlocking ?? this.isBlocking,
+      isBlocked: isBlocked ?? this.isBlocked,
+      cachedAt: cachedAt ?? this.cachedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountId.present) {
+      map['account_id'] = Variable<String>(accountId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (isFollowing.present) {
+      map['is_following'] = Variable<bool>(isFollowing.value);
+    }
+    if (isFollowed.present) {
+      map['is_followed'] = Variable<bool>(isFollowed.value);
+    }
+    if (isBlocking.present) {
+      map['is_blocking'] = Variable<bool>(isBlocking.value);
+    }
+    if (isBlocked.present) {
+      map['is_blocked'] = Variable<bool>(isBlocked.value);
+    }
+    if (cachedAt.present) {
+      map['cached_at'] = Variable<int>(cachedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RelationsCompanion(')
+          ..write('accountId: $accountId, ')
+          ..write('userId: $userId, ')
+          ..write('isFollowing: $isFollowing, ')
+          ..write('isFollowed: $isFollowed, ')
+          ..write('isBlocking: $isBlocking, ')
+          ..write('isBlocked: $isBlocked, ')
+          ..write('cachedAt: $cachedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $AccountsTable accounts = $AccountsTable(this);
   late final $DraftsTable drafts = $DraftsTable(this);
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
+  late final $NotificationsTable notifications = $NotificationsTable(this);
+  late final $RelationsTable relations = $RelationsTable(this);
   late final Index draftsByAccount = Index(
     'drafts_by_account',
     'CREATE INDEX drafts_by_account ON drafts (account_id, updated_at)',
+  );
+  late final Index notificationsUnique = Index(
+    'notifications_unique',
+    'CREATE UNIQUE INDEX notifications_unique ON notifications (account_id, notification_id)',
+  );
+  late final Index notificationsByNote = Index(
+    'notifications_by_note',
+    'CREATE INDEX notifications_by_note ON notifications (account_id, my_note_id, created_at)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -2020,7 +3260,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     accounts,
     drafts,
     appSettings,
+    notifications,
+    relations,
     draftsByAccount,
+    notificationsUnique,
+    notificationsByNote,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -2030,6 +3274,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('drafts', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('notifications', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'accounts',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('relations', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -2044,6 +3302,7 @@ typedef $$AccountsTableCreateCompanionBuilder = AccountsCompanion Function({
   required String tokenRef,
   required int addedAt,
   Value<bool> isPrimary,
+  Value<int?> lastNotificationFetchedAt,
   Value<int> rowid,
 });
 typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
@@ -2056,6 +3315,7 @@ typedef $$AccountsTableUpdateCompanionBuilder = AccountsCompanion Function({
   Value<String> tokenRef,
   Value<int> addedAt,
   Value<bool> isPrimary,
+  Value<int?> lastNotificationFetchedAt,
   Value<int> rowid,
 });
 
@@ -2077,6 +3337,42 @@ final class $$AccountsTableReferences
     ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_draftsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$NotificationsTable, List<NotificationRow>>
+  _notificationsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.notifications,
+    aliasName: 'accounts__id__notifications__account_id',
+  );
+
+  $$NotificationsTableProcessedTableManager get notificationsRefs {
+    final manager = $$NotificationsTableTableManager(
+      $_db,
+      $_db.notifications,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_notificationsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$RelationsTable, List<RelationRow>>
+  _relationsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.relations,
+    aliasName: 'accounts__id__relations__account_id',
+  );
+
+  $$RelationsTableProcessedTableManager get relationsRefs {
+    final manager = $$RelationsTableTableManager(
+      $_db,
+      $_db.relations,
+    ).filter((f) => f.accountId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_relationsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -2137,6 +3433,11 @@ class $$AccountsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<int> get lastNotificationFetchedAt => $composableBuilder(
+    column: $table.lastNotificationFetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
   Expression<bool> draftsRefs(
     Expression<bool> Function($$DraftsTableFilterComposer f) f,
   ) {
@@ -2153,6 +3454,56 @@ class $$AccountsTableFilterComposer
           }) => $$DraftsTableFilterComposer(
             $db: $db,
             $table: $db.drafts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> notificationsRefs(
+    Expression<bool> Function($$NotificationsTableFilterComposer f) f,
+  ) {
+    final $$NotificationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notifications,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotificationsTableFilterComposer(
+            $db: $db,
+            $table: $db.notifications,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> relationsRefs(
+    Expression<bool> Function($$RelationsTableFilterComposer f) f,
+  ) {
+    final $$RelationsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.relations,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RelationsTableFilterComposer(
+            $db: $db,
+            $table: $db.relations,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -2216,6 +3567,11 @@ class $$AccountsTableOrderingComposer
     column: $table.isPrimary,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get lastNotificationFetchedAt => $composableBuilder(
+    column: $table.lastNotificationFetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AccountsTableAnnotationComposer
@@ -2256,6 +3612,11 @@ class $$AccountsTableAnnotationComposer
   GeneratedColumn<bool> get isPrimary =>
       $composableBuilder(column: $table.isPrimary, builder: (column) => column);
 
+  GeneratedColumn<int> get lastNotificationFetchedAt => $composableBuilder(
+    column: $table.lastNotificationFetchedAt,
+    builder: (column) => column,
+  );
+
   Expression<T> draftsRefs<T extends Object>(
     Expression<T> Function($$DraftsTableAnnotationComposer a) f,
   ) {
@@ -2280,6 +3641,56 @@ class $$AccountsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> notificationsRefs<T extends Object>(
+    Expression<T> Function($$NotificationsTableAnnotationComposer a) f,
+  ) {
+    final $$NotificationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.notifications,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$NotificationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.notifications,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> relationsRefs<T extends Object>(
+    Expression<T> Function($$RelationsTableAnnotationComposer a) f,
+  ) {
+    final $$RelationsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.relations,
+      getReferencedColumn: (t) => t.accountId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$RelationsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.relations,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$AccountsTableTableManager
@@ -2295,7 +3706,11 @@ class $$AccountsTableTableManager
           $$AccountsTableUpdateCompanionBuilder,
           (AccountRow, $$AccountsTableReferences),
           AccountRow,
-          PrefetchHooks Function({bool draftsRefs})
+          PrefetchHooks Function({
+            bool draftsRefs,
+            bool notificationsRefs,
+            bool relationsRefs,
+          })
         > {
   $$AccountsTableTableManager(_$AppDatabase db, $AccountsTable table)
     : super(
@@ -2319,6 +3734,7 @@ class $$AccountsTableTableManager
                 Value<String> tokenRef = const Value.absent(),
                 Value<int> addedAt = const Value.absent(),
                 Value<bool> isPrimary = const Value.absent(),
+                Value<int?> lastNotificationFetchedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AccountsCompanion(
                 id: id,
@@ -2330,6 +3746,7 @@ class $$AccountsTableTableManager
                 tokenRef: tokenRef,
                 addedAt: addedAt,
                 isPrimary: isPrimary,
+                lastNotificationFetchedAt: lastNotificationFetchedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2343,6 +3760,7 @@ class $$AccountsTableTableManager
                 required String tokenRef,
                 required int addedAt,
                 Value<bool> isPrimary = const Value.absent(),
+                Value<int?> lastNotificationFetchedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AccountsCompanion.insert(
                 id: id,
@@ -2354,6 +3772,7 @@ class $$AccountsTableTableManager
                 tokenRef: tokenRef,
                 addedAt: addedAt,
                 isPrimary: isPrimary,
+                lastNotificationFetchedAt: lastNotificationFetchedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -2364,33 +3783,86 @@ class $$AccountsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({draftsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (draftsRefs) db.drafts],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (draftsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      AccountRow,
-                      $AccountsTable,
-                      DraftRow,
-                      $DraftsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$AccountsTableReferences
-                          ._draftsRefsTable(db),
-                      managerFromTypedResult: (p0) =>
-                          $$AccountsTableReferences(db, table, p0).draftsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'account_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({
+                draftsRefs = false,
+                notificationsRefs = false,
+                relationsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (draftsRefs) db.drafts,
+                    if (notificationsRefs) db.notifications,
+                    if (relationsRefs) db.relations,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (draftsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          DraftRow,
+                          $DraftsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._draftsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).draftsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
+                      if (notificationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          NotificationRow,
+                          $NotificationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._notificationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).notificationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
+                      if (relationsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          AccountRow,
+                          $AccountsTable,
+                          RelationRow,
+                          $RelationsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$AccountsTableReferences
+                              ._relationsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$AccountsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).relationsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'account_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -2407,7 +3879,11 @@ typedef $$AccountsTableProcessedTableManager =
       $$AccountsTableUpdateCompanionBuilder,
       (AccountRow, $$AccountsTableReferences),
       AccountRow,
-      PrefetchHooks Function({bool draftsRefs})
+      PrefetchHooks Function({
+        bool draftsRefs,
+        bool notificationsRefs,
+        bool relationsRefs,
+      })
     >;
 typedef $$DraftsTableCreateCompanionBuilder = DraftsCompanion Function({
   required String id,
@@ -3209,6 +4685,801 @@ typedef $$AppSettingsTableProcessedTableManager =
       SettingsRow,
       PrefetchHooks Function()
     >;
+typedef $$NotificationsTableCreateCompanionBuilder =
+    NotificationsCompanion Function({
+      required String id,
+      required String accountId,
+      required String notificationId,
+      required String type,
+      Value<String?> userId,
+      Value<String?> noteId,
+      Value<String?> myNoteId,
+      Value<String?> reaction,
+      required String payloadJson,
+      required int createdAt,
+      required int fetchedAt,
+      Value<int> rowid,
+    });
+typedef $$NotificationsTableUpdateCompanionBuilder =
+    NotificationsCompanion Function({
+      Value<String> id,
+      Value<String> accountId,
+      Value<String> notificationId,
+      Value<String> type,
+      Value<String?> userId,
+      Value<String?> noteId,
+      Value<String?> myNoteId,
+      Value<String?> reaction,
+      Value<String> payloadJson,
+      Value<int> createdAt,
+      Value<int> fetchedAt,
+      Value<int> rowid,
+    });
+
+final class $$NotificationsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $NotificationsTable, NotificationRow> {
+  $$NotificationsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('notifications__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$NotificationsTableFilterComposer
+    extends Composer<_$AppDatabase, $NotificationsTable> {
+  $$NotificationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get notificationId => $composableBuilder(
+    column: $table.notificationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get myNoteId => $composableBuilder(
+    column: $table.myNoteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reaction => $composableBuilder(
+    column: $table.reaction,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotificationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $NotificationsTable> {
+  $$NotificationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get notificationId => $composableBuilder(
+    column: $table.notificationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get myNoteId => $composableBuilder(
+    column: $table.myNoteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get reaction => $composableBuilder(
+    column: $table.reaction,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotificationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $NotificationsTable> {
+  $$NotificationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get notificationId => $composableBuilder(
+    column: $table.notificationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get noteId =>
+      $composableBuilder(column: $table.noteId, builder: (column) => column);
+
+  GeneratedColumn<String> get myNoteId =>
+      $composableBuilder(column: $table.myNoteId, builder: (column) => column);
+
+  GeneratedColumn<String> get reaction =>
+      $composableBuilder(column: $table.reaction, builder: (column) => column);
+
+  GeneratedColumn<String> get payloadJson => $composableBuilder(
+    column: $table.payloadJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NotificationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NotificationsTable,
+          NotificationRow,
+          $$NotificationsTableFilterComposer,
+          $$NotificationsTableOrderingComposer,
+          $$NotificationsTableAnnotationComposer,
+          $$NotificationsTableCreateCompanionBuilder,
+          $$NotificationsTableUpdateCompanionBuilder,
+          (NotificationRow, $$NotificationsTableReferences),
+          NotificationRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$NotificationsTableTableManager(_$AppDatabase db, $NotificationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NotificationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NotificationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NotificationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> accountId = const Value.absent(),
+                Value<String> notificationId = const Value.absent(),
+                Value<String> type = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
+                Value<String?> noteId = const Value.absent(),
+                Value<String?> myNoteId = const Value.absent(),
+                Value<String?> reaction = const Value.absent(),
+                Value<String> payloadJson = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> fetchedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => NotificationsCompanion(
+                id: id,
+                accountId: accountId,
+                notificationId: notificationId,
+                type: type,
+                userId: userId,
+                noteId: noteId,
+                myNoteId: myNoteId,
+                reaction: reaction,
+                payloadJson: payloadJson,
+                createdAt: createdAt,
+                fetchedAt: fetchedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String accountId,
+                required String notificationId,
+                required String type,
+                Value<String?> userId = const Value.absent(),
+                Value<String?> noteId = const Value.absent(),
+                Value<String?> myNoteId = const Value.absent(),
+                Value<String?> reaction = const Value.absent(),
+                required String payloadJson,
+                required int createdAt,
+                required int fetchedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => NotificationsCompanion.insert(
+                id: id,
+                accountId: accountId,
+                notificationId: notificationId,
+                type: type,
+                userId: userId,
+                noteId: noteId,
+                myNoteId: myNoteId,
+                reaction: reaction,
+                payloadJson: payloadJson,
+                createdAt: createdAt,
+                fetchedAt: fetchedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$NotificationsTable, NotificationRow>(table),
+                  $$NotificationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$NotificationsTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn: $$NotificationsTableReferences
+                            ._accountIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$NotificationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NotificationsTable,
+      NotificationRow,
+      $$NotificationsTableFilterComposer,
+      $$NotificationsTableOrderingComposer,
+      $$NotificationsTableAnnotationComposer,
+      $$NotificationsTableCreateCompanionBuilder,
+      $$NotificationsTableUpdateCompanionBuilder,
+      (NotificationRow, $$NotificationsTableReferences),
+      NotificationRow,
+      PrefetchHooks Function({bool accountId})
+    >;
+typedef $$RelationsTableCreateCompanionBuilder = RelationsCompanion Function({
+  required String accountId,
+  required String userId,
+  Value<bool> isFollowing,
+  Value<bool> isFollowed,
+  Value<bool> isBlocking,
+  Value<bool> isBlocked,
+  required int cachedAt,
+  Value<int> rowid,
+});
+typedef $$RelationsTableUpdateCompanionBuilder = RelationsCompanion Function({
+  Value<String> accountId,
+  Value<String> userId,
+  Value<bool> isFollowing,
+  Value<bool> isFollowed,
+  Value<bool> isBlocking,
+  Value<bool> isBlocked,
+  Value<int> cachedAt,
+  Value<int> rowid,
+});
+
+final class $$RelationsTableReferences
+    extends BaseReferences<_$AppDatabase, $RelationsTable, RelationRow> {
+  $$RelationsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $AccountsTable _accountIdTable(_$AppDatabase db) =>
+      db.accounts.createAlias('relations__account_id__accounts__id');
+
+  $$AccountsTableProcessedTableManager get accountId {
+    final $_column = $_itemColumn<String>('account_id')!;
+
+    final manager = $$AccountsTableTableManager(
+      $_db,
+      $_db.accounts,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_accountIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$RelationsTableFilterComposer
+    extends Composer<_$AppDatabase, $RelationsTable> {
+  $$RelationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isFollowing => $composableBuilder(
+    column: $table.isFollowing,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isFollowed => $composableBuilder(
+    column: $table.isFollowed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isBlocking => $composableBuilder(
+    column: $table.isBlocking,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isBlocked => $composableBuilder(
+    column: $table.isBlocked,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AccountsTableFilterComposer get accountId {
+    final $$AccountsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableFilterComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$RelationsTableOrderingComposer
+    extends Composer<_$AppDatabase, $RelationsTable> {
+  $$RelationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isFollowing => $composableBuilder(
+    column: $table.isFollowing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isFollowed => $composableBuilder(
+    column: $table.isFollowed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isBlocking => $composableBuilder(
+    column: $table.isBlocking,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isBlocked => $composableBuilder(
+    column: $table.isBlocked,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get cachedAt => $composableBuilder(
+    column: $table.cachedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AccountsTableOrderingComposer get accountId {
+    final $$AccountsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableOrderingComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$RelationsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RelationsTable> {
+  $$RelationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<bool> get isFollowing => $composableBuilder(
+    column: $table.isFollowing,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isFollowed => $composableBuilder(
+    column: $table.isFollowed,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isBlocking => $composableBuilder(
+    column: $table.isBlocking,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get isBlocked =>
+      $composableBuilder(column: $table.isBlocked, builder: (column) => column);
+
+  GeneratedColumn<int> get cachedAt =>
+      $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  $$AccountsTableAnnotationComposer get accountId {
+    final $$AccountsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.accountId,
+      referencedTable: $db.accounts,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AccountsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.accounts,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$RelationsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RelationsTable,
+          RelationRow,
+          $$RelationsTableFilterComposer,
+          $$RelationsTableOrderingComposer,
+          $$RelationsTableAnnotationComposer,
+          $$RelationsTableCreateCompanionBuilder,
+          $$RelationsTableUpdateCompanionBuilder,
+          (RelationRow, $$RelationsTableReferences),
+          RelationRow,
+          PrefetchHooks Function({bool accountId})
+        > {
+  $$RelationsTableTableManager(_$AppDatabase db, $RelationsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RelationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RelationsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RelationsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> accountId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<bool> isFollowing = const Value.absent(),
+                Value<bool> isFollowed = const Value.absent(),
+                Value<bool> isBlocking = const Value.absent(),
+                Value<bool> isBlocked = const Value.absent(),
+                Value<int> cachedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RelationsCompanion(
+                accountId: accountId,
+                userId: userId,
+                isFollowing: isFollowing,
+                isFollowed: isFollowed,
+                isBlocking: isBlocking,
+                isBlocked: isBlocked,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String accountId,
+                required String userId,
+                Value<bool> isFollowing = const Value.absent(),
+                Value<bool> isFollowed = const Value.absent(),
+                Value<bool> isBlocking = const Value.absent(),
+                Value<bool> isBlocked = const Value.absent(),
+                required int cachedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RelationsCompanion.insert(
+                accountId: accountId,
+                userId: userId,
+                isFollowing: isFollowing,
+                isFollowed: isFollowed,
+                isBlocking: isBlocking,
+                isBlocked: isBlocked,
+                cachedAt: cachedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RelationsTable, RelationRow>(table),
+                  $$RelationsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({accountId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (accountId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.accountId,
+                        referencedTable: $$RelationsTableReferences
+                            ._accountIdTable(db),
+                        referencedColumn: $$RelationsTableReferences
+                            ._accountIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$RelationsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RelationsTable,
+      RelationRow,
+      $$RelationsTableFilterComposer,
+      $$RelationsTableOrderingComposer,
+      $$RelationsTableAnnotationComposer,
+      $$RelationsTableCreateCompanionBuilder,
+      $$RelationsTableUpdateCompanionBuilder,
+      (RelationRow, $$RelationsTableReferences),
+      RelationRow,
+      PrefetchHooks Function({bool accountId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -3219,4 +5490,8 @@ class $AppDatabaseManager {
       $$DraftsTableTableManager(_db, _db.drafts);
   $$AppSettingsTableTableManager get appSettings =>
       $$AppSettingsTableTableManager(_db, _db.appSettings);
+  $$NotificationsTableTableManager get notifications =>
+      $$NotificationsTableTableManager(_db, _db.notifications);
+  $$RelationsTableTableManager get relations =>
+      $$RelationsTableTableManager(_db, _db.relations);
 }

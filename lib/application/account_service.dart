@@ -72,6 +72,10 @@ class AccountService {
               avatarUrl: Value(me.avatarUrl),
               tokenRef: tokenRef,
               addedAt: DateTime.now().millisecondsSinceEpoch,
+              // 追加時点から始める。過去の通知は遡らない（design §2.1）。
+              lastNotificationFetchedAt: Value(
+                DateTime.now().millisecondsSinceEpoch,
+              ),
               isPrimary: Value(existing.isEmpty),
             ),
           );
