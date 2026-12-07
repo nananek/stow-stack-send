@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stowstacksend/application/notification_presenter.dart';
+import 'package:stowstacksend/application/note_probe.dart';
 import 'package:stowstacksend/application/reaction_policy.dart';
 import 'package:stowstacksend/application/relation_cache.dart';
 import 'package:stowstacksend/application/settings_service.dart';
@@ -38,7 +39,21 @@ class World {
   DateTime get clock => DateTime.fromMillisecondsSinceEpoch(now);
 }
 
-Future<World> makeWorld() async {
+/// プローブ結果の差し込みだけを確かめるための読み口。
+class FakeFollowUps implements NoteFollowUpSource {
+  final Map<String, NoteProbeResult> results = {};
+  final Set<String> pending = {};
+
+  @override
+  NoteProbeResult? resultFor(String accountId, String myNoteId) =>
+      results['$accountId:$myNoteId'];
+
+  @override
+  bool isProbePending(String accountId, String myNoteId) =>
+      pending.contains('$accountId:$myNoteId');
+}
+
+Future<World> makeWorld({NoteFollowUpSource? followUps}) async {
   final db = AppDatabase.forTesting(NativeDatabase.memory());
   final tokens = MemoryTokenStore();
   final relationApi = FakeRelationApi();
@@ -56,6 +71,7 @@ Future<World> makeWorld() async {
     settings: settings,
     relations: relations,
     notifier: notifier,
+    followUps: followUps,
     now: () => DateTime.fromMillisecondsSinceEpoch(world.now),
   );
   world = World(
@@ -314,6 +330,80 @@ void main() {
     expect(body, contains('ほか 1 件のリアクションは非表示'));
     final note = await w.db.select(w.db.noteNotifications).getSingle();
     expect(note.hiddenReactionCount, 1);
+  });
+
+  test('プローブが終わっていないノートは通知を出さずに待つ', () async {
+    final followUps = FakeFollowUps()
+      ..pending.add('a1:note-1');
+    final w = await makeWorld(followUps: followUps);
+    addTearDown(w.db.close);
+    await seedMutual(w.db, 'u1');
+    await addNotification(
+      w.db,
+      id: 'x1',
+      userId: 'u1',
+      username: 'alice',
+      createdAt: w.now - 20 * _minute,
+    );
+
+    final result = await w.presenter.present(allowNetwork: false);
+
+    expect(result.total, 0);
+    expect(result.waiting, 1);
+    expect(w.notifier.shown, isEmpty);
+    expect(
+      (await w.db.select(w.db.notifications).getSingle()).notifiedAt,
+      isNull,
+    );
+
+    // プローブが終われば同じポーリングで出る。
+    followUps.pending.clear();
+    final shown = await w.presenter.present(allowNetwork: false);
+    expect(shown.shown, 1);
+    expect(w.notifier.shown, hasLength(1));
+  });
+
+  test('プローブ結果をリアクションの行に差し込む', () async {
+    final followUps = FakeFollowUps();
+    final w = await makeWorld(followUps: followUps);
+    addTearDown(w.db.close);
+    await seedMutual(w.db, 'u1');
+    await seedMutual(w.db, 'u2');
+    final reactionAt = w.now - 20 * _minute;
+    await addNotification(
+      w.db,
+      id: 'x1',
+      userId: 'u1',
+      username: 'alice',
+      createdAt: reactionAt,
+    );
+    await addNotification(
+      w.db,
+      id: 'x2',
+      userId: 'u2',
+      username: 'dave',
+      createdAt: reactionAt + _minute,
+    );
+    followUps.results['a1:note-1'] = NoteProbeResult(
+      myNoteId: 'note-1',
+      hits: [
+        ProbeNoteHit(
+          noteId: 'found-1',
+          authorId: 'u1',
+          createdAt: reactionAt + 12 * _minute,
+          score: 100,
+          source: ProbeNoteSource.userNotes,
+          text: 'あの話おもしろかった',
+        ),
+      ],
+      probedUserIds: const {'u1', 'u2'},
+    );
+
+    await w.presenter.present(allowNetwork: false);
+
+    final body = w.notifier.shown.single.body;
+    expect(body, contains('→ "あの話おもしろかった" (12 min later)'));
+    expect(body, contains('・追記なし'));
   });
 
   test('「リアクションと返信」がオフなら何も出さない', () async {

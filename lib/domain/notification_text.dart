@@ -40,6 +40,9 @@ class NotificationEvent {
     this.contentWarning,
     this.createdAt,
     this.relationLabel,
+    this.followUpText,
+    this.followUpAt,
+    this.followUpSearched = false,
   });
 
   const NotificationEvent.reply({
@@ -73,12 +76,18 @@ class NotificationEvent {
     String? text,
     String? relationLabel,
     int? createdAt,
+    String? followUpText,
+    int? followUpAt,
+    bool followUpSearched = false,
   }) : this(
          type: NotificationEventType.reaction,
          actorHandle: actorHandle,
          text: text,
          relationLabel: relationLabel,
          createdAt: createdAt,
+         followUpText: followUpText,
+         followUpAt: followUpAt,
+         followUpSearched: followUpSearched,
        );
 
   final NotificationEventType type;
@@ -97,6 +106,18 @@ class NotificationEvent {
 
   /// リアクションの相手との関係（`相互フォロー` など）。
   final String? relationLabel;
+
+  /// 後追いプローブで見つけたノートの本文（design §6.5 / §7.6）。
+  final String? followUpText;
+
+  /// そのノートの時刻（ms）。リアクションからの経過分を出すのに使う。
+  final int? followUpAt;
+
+  /// 後追いプローブを実際に走らせたか。
+  ///
+  /// false のときは追記の行を出さない（探していないので「追記なし」とも
+  /// 書かない）。true で [followUpText] が無ければ「・追記なし」を出す。
+  final bool followUpSearched;
 }
 
 /// 組み立てた結果。
@@ -209,7 +230,7 @@ NotificationText buildNotificationText({
   }
 
   for (final event in reactions.take(maxReactions)) {
-    lines.add(_reactionLine(event, maxPreviewChars));
+    lines.addAll(_reactionLines(event, maxPreviewChars));
   }
   if (reactions.length > maxReactions) {
     lines.add('ほか ${reactions.length - maxReactions} 件');
@@ -240,12 +261,37 @@ String _interactionLine(NotificationEvent event, int maxChars) {
   return '$mark $handle: 「${text ?? '（本文なし）'}」';
 }
 
-String _reactionLine(NotificationEvent event, int maxChars) {
+/// リアクション 1 件ぶんの行。プローブを走らせたときだけ追記の行を足す。
+List<String> _reactionLines(NotificationEvent event, int maxChars) {
   final handle = _handle(event.actorHandle);
   final reaction = _oneLine(event.text, maxChars);
   final label = _nonEmpty(event.relationLabel);
   final head = reaction == null ? '♥ $handle' : '♥ $handle $reaction';
-  return label == null ? head : '$head（$label）';
+  final lines = <String>[label == null ? head : '$head（$label）'];
+
+  if (!event.followUpSearched) {
+    return lines;
+  }
+  final followUp = _oneLine(event.followUpText, maxChars);
+  if (followUp == null) {
+    lines.add('  ・追記なし');
+    return lines;
+  }
+  final minutes = _minutesLater(
+    from: event.createdAt,
+    to: event.followUpAt,
+  );
+  lines.add('  → "$followUp"${minutes == null ? '' : ' ($minutes min later)'}');
+  return lines;
+}
+
+/// [from] から [to] までの分。どちらか欠けていれば null。
+int? _minutesLater({required int? from, required int? to}) {
+  if (from == null || to == null) {
+    return null;
+  }
+  final minutes = ((to - from) / Duration.millisecondsPerMinute).round();
+  return minutes < 0 ? 0 : minutes;
 }
 
 String _handle(String? value) {

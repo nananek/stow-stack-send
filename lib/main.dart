@@ -7,6 +7,7 @@ import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/background_worker.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
+import 'package:stowstacksend/application/note_probe.dart';
 import 'package:stowstacksend/application/notification_coordinator.dart';
 import 'package:stowstacksend/application/notification_presenter.dart';
 import 'package:stowstacksend/application/notification_service.dart';
@@ -61,16 +62,25 @@ Future<void> main() async {
     tokens: tokens,
     allowInsecureLocal: kDebugMode,
   );
+  final noteProbe = NoteProbeService(
+    db: db,
+    tokens: tokens,
+    relations: relationCache,
+    settings: settings,
+    allowInsecureLocal: kDebugMode,
+  );
   final presenter = NotificationPresenter(
     db: db,
     settings: settings,
     relations: relationCache,
     notifier: notifier,
+    followUps: noteProbe,
   );
   final coordinator = NotificationCoordinator(
     db: db,
     notifications: notificationService,
     presenter: presenter,
+    probe: noteProbe,
     sync: sync,
     wifiAvailable: () => sync.wifiAvailable,
   );

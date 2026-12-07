@@ -103,7 +103,7 @@ void main() {
 
     final accounts = await (db.select(db.accounts)).get();
 
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     expect(accounts, hasLength(1));
     expect(accounts.single.id, 'a1');
     expect(accounts.single.username, 'user1');
@@ -113,6 +113,9 @@ void main() {
     expect(accounts.single.lastPostedAt, null);
     expect(accounts.single.cooldownUntil, null);
     expect(await (db.select(db.noteNotifications)).get(), isEmpty);
+    // v6 で足したプローブの表も空で作られる。
+    expect(await (db.select(db.noteProbeStates)).get(), isEmpty);
+    expect(await (db.select(db.seenNotes)).get(), isEmpty);
     await db.close();
   });
 
@@ -133,6 +136,38 @@ void main() {
 
     expect(await (db.select(db.notifications)).get(), hasLength(1));
     expect(await (db.select(db.relations)).get(), hasLength(1));
+    await db.close();
+  });
+
+  test('移行後に note_probe_state と seen_notes を読み書きできる', () async {
+    final db = await openMigrated();
+
+    await db
+        .into(db.noteProbeStates)
+        .insert(
+          NoteProbeStatesCompanion.insert(
+            accountId: 'a1',
+            myNoteId: 'note-1',
+            probedAt: 5,
+          ),
+        );
+    await db
+        .into(db.seenNotes)
+        .insert(
+          SeenNotesCompanion.insert(
+            accountId: 'a1',
+            noteId: 'note-2',
+            firstSeenAt: 6,
+          ),
+        );
+
+    expect((await (db.select(db.noteProbeStates)).getSingle()).probedAt, 5);
+    expect((await (db.select(db.seenNotes)).getSingle()).noteId, 'note-2');
+
+    // アカウントを消すと一緒に消える。
+    await (db.delete(db.accounts)..where((t) => t.id.equals('a1'))).go();
+    expect(await (db.select(db.noteProbeStates)).get(), isEmpty);
+    expect(await (db.select(db.seenNotes)).get(), isEmpty);
     await db.close();
   });
 

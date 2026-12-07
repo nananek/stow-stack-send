@@ -102,6 +102,51 @@ void main() {
     expect(text.lines.single, isNot(contains('伏せる本文')));
   });
 
+  test('プローブの追記をリアクションの直後に出し、無ければ「追記なし」', () {
+    const base = 1700000000000;
+    final text = buildNotificationText(
+      events: const [
+        NotificationEvent.reaction(
+          actorHandle: '@alice@example.com',
+          text: '👍',
+          createdAt: base,
+          followUpText: 'あの話おもしろかった',
+          followUpAt: base + 12 * 60000,
+          followUpSearched: true,
+        ),
+        NotificationEvent.reaction(
+          actorHandle: '@dave@example.com',
+          text: '👍',
+          createdAt: base,
+          followUpSearched: true,
+        ),
+      ],
+    );
+
+    expect(text.lines, hasLength(4));
+    expect(text.lines[0], startsWith('♥ @alice@example.com 👍'));
+    expect(text.lines[1], '  → "あの話おもしろかった" (12 min later)');
+    expect(text.lines[2], startsWith('♥ @dave@example.com 👍'));
+    expect(text.lines[3], '  ・追記なし');
+    expect(text.body, contains('→ "あの話おもしろかった" (12 min later)'));
+    expect(text.visibleEventCount, 2);
+  });
+
+  test('プローブを走らせていないリアクションには追記を出さない', () {
+    final text = buildNotificationText(
+      events: const [
+        NotificationEvent.reaction(
+          actorHandle: '@alice@example.com',
+          text: '👍',
+        ),
+      ],
+    );
+
+    expect(text.lines, hasLength(1));
+    expect(text.body, isNot(contains('→')));
+    expect(text.body, isNot(contains('追記なし')));
+  });
+
   test('何も無ければ空', () {
     final text = buildNotificationText(events: const []);
     expect(text.hasAnything, isFalse);
