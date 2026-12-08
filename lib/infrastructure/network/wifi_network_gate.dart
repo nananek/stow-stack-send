@@ -6,9 +6,9 @@ import 'package:stowstacksend/domain/network_gate.dart';
 /// Android の `ConnectivityManager` を EventChannel 越しに見る実装。
 ///
 /// 条件（design §3.3 / §11.2）は Kotlin 側で判定する:
-/// `TRANSPORT_WIFI` かつ `NET_CAPABILITY_VALIDATED` かつ `NOT_METERED`。
+/// `INTERNET` かつ（`TRANSPORT_WIFI` または `TRANSPORT_ETHERNET`）。
 ///
-/// 復帰（false → true）は 5 秒デバウンスして 1 回だけ流す。`VALIDATED` が
+/// 復帰（false → true）は 5 秒デバウンスして 1 回だけ流す。不安定な回線が
 /// 付いた直後に落ちる回線（ポータル・弱い AP）で、送信を始めたり止めたりを
 /// 繰り返さないため。
 class WifiNetworkGate implements NetworkGate {

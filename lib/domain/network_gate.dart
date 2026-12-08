@@ -3,7 +3,7 @@
 /// 実機では `ConnectivityManager` を見る実装（infrastructure）を、
 /// テストではフェイクを差し込む。application 層はこの抽象だけに依存する。
 ///
-/// 条件は `TRANSPORT_WIFI` かつ `NET_CAPABILITY_VALIDATED` かつ `NOT_METERED`。
+/// 条件は `INTERNET` かつ（`TRANSPORT_WIFI` または `TRANSPORT_ETHERNET`）。
 /// ポータルに吸われた Wi-Fi や、テザリング経由の回線は通さない。
 abstract class NetworkGate {
   /// いま送ってよいか。起動直後など、まだ確認していなければ false。

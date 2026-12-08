@@ -14,7 +14,17 @@ import io.flutter.plugin.common.MethodChannel
 /**
  * Wi-Fi ゲート (design §3.3 / §11.2)。
  *
- * `TRANSPORT_WIFI && NET_CAPABILITY_VALIDATED && NOT_METERED` のときだけ true。
+ * `INTERNET` を持ち、`TRANSPORT_WIFI` か `TRANSPORT_ETHERNET` のとき true。
+ *
+ * `VALIDATED` と `NOT_METERED` は見ない。F-Droid の `NetworkMonitor` も
+ * 「オンライン」を `NET_CAPABILITY_INTERNET` だけで判断し、従量制は警告に
+ * とどめている。`VALIDATED` はポータル・VPN・到達性チェックが通らない網で
+ * false のまま、`NOT_METERED` は端末側で「従量制」に倒れている Wi-Fi で
+ * false になり、どちらも「Wi-Fi に居るのに送れない」状態を作る。
+ *
+ * 現在値は `activeNetwork` を引き直すと null のことがある（F-Droid も
+ * 同じ理由でコールバックの capabilities を使う）。直近の
+ * `onCapabilitiesChanged` を覚えておき、引けなければそちらを使う。
  * 判定はここに閉じ込め、Dart 側は NetworkGate 越しに bool だけを見る。
  *
  * - 現在値: MethodChannel `isWifiAvailable`
@@ -32,6 +42,7 @@ class MainActivity : FlutterActivity() {
     private var eventSink: EventChannel.EventSink? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var lastValue: Boolean? = null
+    private var latestCapabilities: NetworkCapabilities? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -41,7 +52,8 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, METHOD_CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "isWifiAvailable" -> result.success(isWifiAvailable(manager))
+                    "isWifiAvailable" ->
+                        result.success(isWifiAvailable(currentCapabilities(manager)))
                     else -> result.notImplemented()
                 }
             }
@@ -70,13 +82,18 @@ class MainActivity : FlutterActivity() {
         super.onDestroy()
     }
 
-    private fun isWifiAvailable(manager: ConnectivityManager): Boolean {
-        val capabilities =
-            manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    private fun currentCapabilities(manager: ConnectivityManager): NetworkCapabilities? =
+        manager.getNetworkCapabilities(manager.activeNetwork) ?: latestCapabilities
+
+    private fun isWifiAvailable(capabilities: NetworkCapabilities?): Boolean {
+        if (capabilities == null) {
+            return false
+        }
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return false
+        }
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
     private fun startWatching(manager: ConnectivityManager) {
@@ -89,6 +106,7 @@ class MainActivity : FlutterActivity() {
             }
 
             override fun onLost(network: Network) {
+                latestCapabilities = null
                 emit(manager)
             }
 
@@ -96,6 +114,7 @@ class MainActivity : FlutterActivity() {
                 network: Network,
                 capabilities: NetworkCapabilities,
             ) {
+                latestCapabilities = capabilities
                 emit(manager)
             }
         }
@@ -120,7 +139,7 @@ class MainActivity : FlutterActivity() {
 
     /** コールバックは binder スレッドに来るので、main に移してから流す。 */
     private fun emit(manager: ConnectivityManager, force: Boolean = false) {
-        val value = isWifiAvailable(manager)
+        val value = isWifiAvailable(currentCapabilities(manager))
         mainHandler.post {
             val previous = lastValue
             if (!force && value == previous) {
