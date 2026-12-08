@@ -22,7 +22,16 @@ class ReactionEmoji extends StatelessWidget {
         : null;
     final url = name == null ? null : urls[name];
     if (url == null) {
-      return Text(value, style: TextStyle(fontSize: size));
+      // 解決できない `:name@host:` は長い。行を壊さないよう切る。
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: size * 5),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: size * 0.6),
+        ),
+      );
     }
     return Image.network(
       url,
@@ -30,8 +39,15 @@ class ReactionEmoji extends StatelessWidget {
       height: size,
       // 絵文字は装飾。読み上げでは名前を出す。
       semanticLabel: name,
-      errorBuilder: (_, _, _) =>
-          Text(value, style: TextStyle(fontSize: size)),
+      errorBuilder: (_, _, _) => ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: size * 5),
+        child: Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: size * 0.6),
+        ),
+      ),
     );
   }
 }
