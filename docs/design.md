@@ -158,7 +158,11 @@ local --(送信指示 & Wi-Fi)--> queued --> sending --> sent
 
 ### 3.3 送信の前提
 
-`TRANSPORT_WIFI` かつ `NET_CAPABILITY_VALIDATED` かつ `NOT_METERED` のときだけ送る。モバイル回線しかない状態で送信を指示したら、送らずに `queued` にする。
+`INTERNET` を持ち、`TRANSPORT_WIFI` か `TRANSPORT_ETHERNET` のときだけ送る。モバイル回線しかない状態で送信を指示したら、送らずに `queued` にする。
+
+`VALIDATED` / `NOT_METERED` は判定に使わない。F-Droid の `NetworkMonitor` と同じく、「オンライン」は `NET_CAPABILITY_INTERNET` だけで判断し、従量制は警告にとどめる。`VALIDATED` はポータル・VPN・到達性チェックが通らない網で false のままで、`NOT_METERED` は端末側で「従量制」に倒れている Wi-Fi で false になる。どちらも「Wi-Fi に居るのに送れない」状態を作る。
+
+現在値は `activeNetwork` だけでなく、直近の `onCapabilitiesChanged` の capabilities も使う（`activeNetwork` が null を返す端末がある）。
 
 ### 3.4 送信順序
 
@@ -646,11 +650,12 @@ dependencies:
 
 ```text
 ConnectivityManager.registerDefaultNetworkCallback
-  → TRANSPORT_WIFI && NET_CAPABILITY_VALIDATED && NOT_METERED
+  → INTERNET && (TRANSPORT_WIFI || TRANSPORT_ETHERNET)
   が揃った瞬間に復帰イベントを 1 回だけ発火（デバウンス 5 秒）
 ```
 
-- `VALIDATED` を見ないと、ポータルで外に出られない Wi-Fi で失敗する。
+- `VALIDATED` / `NOT_METERED` を見ない理由は §3.3。ポータル・VPN・従量制フラグで「Wi-Fi 待ち」のまま止まるのを避ける。
+- 背景の通知取得（WorkManager）は `UNMETERED` のまま。従量制フラグの Wi-Fi では背景取得が走らないが、アプリを開けば取得する。
 - アプリ起動時に現在のネットワークを確認する。
 - アプリが kill されている場合に備え、WorkManager（最短 15 分、制約 `UNMETERED`）を併用する。実行時に Wi-Fi 条件を再確認する。
 - Doze で復帰が遅れるのは仕様。「下書き N 件・リアクション M 件」をバナーで常設する。
