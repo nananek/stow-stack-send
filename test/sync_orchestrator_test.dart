@@ -104,7 +104,7 @@ void main() {
     await w.db.close();
   });
 
-  test('Wi-Fi があれば送って sent になり sentNoteId が入る', () async {
+  test('Wi-Fi があれば送り、端末からは消える', () async {
     final w = await makeWorld(wifi: true);
     final draft = await w.drafts.create(
       accountId: 'a1',
@@ -117,11 +117,8 @@ void main() {
     await w.sync.enqueue(draft.id);
     await w.sync.drain();
 
-    final row = (await w.drafts.find(draft.id))!;
-    expect(row.state, DraftState.sent.wire);
-    expect(row.sentNoteId, 'note-1');
-    expect(row.sentAt, isNotNull);
-    expect(row.nextAttemptAt, isNull);
+    // 送ったものは残さない（design §3.2 改）。
+    expect(await w.drafts.find(draft.id), isNull);
 
     final call = w.api.calls.single;
     expect(call['base'], 'https://misskey.example');
@@ -155,9 +152,7 @@ void main() {
     w.clock = w.clock.add(const Duration(seconds: 7));
     await w.sync.drain();
 
-    row = (await w.drafts.find(draft.id))!;
-    expect(row.state, DraftState.sent.wire);
-    expect(row.sentNoteId, 'note-1');
+    expect(await w.drafts.find(draft.id), isNull);
     expect(w.api.calls, hasLength(2));
     await w.db.close();
   });
@@ -234,8 +229,8 @@ void main() {
     await w.sync.enqueue(first.id);
     await w.sync.drain();
 
-    expect((await w.drafts.find(first.id))!.state, DraftState.sent.wire);
-    expect((await w.drafts.find(second.id))!.state, DraftState.sent.wire);
+    expect(await w.drafts.find(first.id), isNull);
+    expect(await w.drafts.find(second.id), isNull);
     expect(w.api.calls, hasLength(3));
     await w.db.close();
   });
@@ -303,8 +298,8 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(w.api.calls.map((c) => c['text']), ['1 件目', '2 件目']);
-    expect((await w.drafts.find(first.id))!.state, DraftState.sent.wire);
-    expect((await w.drafts.find(second.id))!.state, DraftState.sent.wire);
+    expect(await w.drafts.find(first.id), isNull);
+    expect(await w.drafts.find(second.id), isNull);
     await w.db.close();
   });
 
@@ -347,8 +342,7 @@ void main() {
     await w.sync.enqueue(draft.id);
     await w.sync.drain();
 
-    final row = (await w.drafts.find(draft.id))!;
-    expect(row.state, DraftState.sent.wire);
+    expect(await w.drafts.find(draft.id), isNull);
     expect(w.api.calls.single['replyId'], 'note-parent');
     // 返信も notes/create。クールタイムの起点を進める（design §8.3）。
     final account = (await w.accounts.find('a1'))!;
@@ -444,7 +438,7 @@ void main() {
     await w.sync.enqueue(draft.id);
     await w.sync.drain();
 
-    expect((await w.drafts.find(draft.id))!.state, DraftState.sent.wire);
+    expect(await w.drafts.find(draft.id), isNull);
     expect(w.notifier.cancelled, contains(NotificationIds.draftStack));
     await w.db.close();
   });

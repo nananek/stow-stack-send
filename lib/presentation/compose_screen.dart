@@ -1,4 +1,3 @@
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/home_controller.dart';
@@ -8,6 +7,7 @@ import 'package:stowstacksend/infrastructure/db/database.dart';
 import 'package:stowstacksend/infrastructure/media/photo_picker.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
+import 'package:stowstacksend/presentation/widgets/media_thumb.dart';
 import 'package:stowstacksend/presentation/widgets/mfm_text.dart';
 
 class ComposeScreen extends StatefulWidget {
@@ -556,23 +556,10 @@ class _PhotoTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: SizedBox(
-              width: 56,
-              height: 56,
-              child: Image.file(
-                File(media.localPath),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const ColoredBox(
-                  color: AppColors.surfaceWarm,
-                  child: Icon(
-                    Icons.broken_image_outlined,
-                    color: AppColors.muted,
-                  ),
-                ),
-              ),
-            ),
+          MediaThumb(
+            path: media.localPath,
+            size: 72,
+            alt: media.alt,
           ),
           const SizedBox(width: AppSpace.s3),
           Expanded(
