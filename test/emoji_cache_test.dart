@@ -26,7 +26,41 @@ class _FakeEmojiApi extends EmojiApi {
   }
 }
 
+/// host ごとに違う一覧を返す API（リモート絵文字の確認用）。
+class _HostedEmojiApi extends EmojiApi {
+  _HostedEmojiApi(this.byHost) : super(dio: Dio());
+
+  final Map<String, Map<String, String>> byHost;
+  final List<String> asked = [];
+
+  @override
+  Future<Map<String, String>> fetch(Uri base, {String? token}) async {
+    asked.add(base.host);
+    return byHost[base.host] ?? const {};
+  }
+}
+
 void main() {
+  test('リモートのリアクションは、その host の一覧まで引きに行く', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final api = _HostedEmojiApi({
+      'a.test': {'local': 'https://a/local.png'},
+      'b.test': {'remotey': 'https://b/remotey.png'},
+    });
+    final cache = EmojiCache(db: db, api: api);
+
+    final map = await cache.resolveForReactions('a.test', [
+      ':local:',
+      ':remotey@b.test:',
+      '👍',
+    ]);
+
+    expect(map['local'], 'https://a/local.png');
+    expect(map['remotey@b.test'], 'https://b/remotey.png');
+    expect(api.asked, ['a.test', 'b.test']);
+  });
+
   test('リモートの絵文字は name@host で引ける', () {
     final parsed = EmojiApi.parseResponse({
       'emojis': [

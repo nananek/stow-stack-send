@@ -132,4 +132,85 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('リモートの絵文字（name@host）も解決する', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    await db
+        .into(db.accounts)
+        .insert(
+          AccountsCompanion.insert(
+            id: 'e2e',
+            host: _host,
+            userId: 'u-e2e',
+            username: 'e2e',
+            tokenRef: 'ref-e2e',
+            addedAt: 1,
+            isPrimary: const Value(true),
+          ),
+        );
+    // 実際にユーザーから報告のあったリモート絵文字。
+    const remoteReaction = ':ablobcatpnd_tsuntsun@mi.tomadoi.com:';
+    await db
+        .into(db.notifications)
+        .insert(
+          NotificationsCompanion.insert(
+            id: 'n-remote',
+            accountId: 'e2e',
+            notificationId: 'srv-remote',
+            type: 'reaction',
+            userId: const Value('u-other'),
+            noteId: const Value('note-remote'),
+            myNoteId: const Value('note-remote'),
+            reaction: const Value(remoteReaction),
+            payloadJson: '{"note":{"id":"note-remote","text":"リモート"},'
+                '"user":{"id":"u-other","username":"other"}}',
+            createdAt: 1,
+            fetchedAt: 1,
+          ),
+        );
+    final account = await (db.select(
+      db.accounts,
+    )..where((t) => t.id.equals('e2e'))).getSingle();
+    final settings = SettingsService(db);
+    await settings.setReactionDisplayPolicy(ReactionDisplayPolicy.all);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        home: NoteReactionsScreen(
+          deps: NotificationScreenDeps(
+            db: db,
+            settings: settings,
+            emojis: EmojiCache(db: db, allowInsecureLocal: true),
+          ),
+          account: account,
+          myNoteId: 'note-remote',
+        ),
+      ),
+    );
+
+    var found = false;
+    for (var i = 0; i < 120 && !found; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+      found = find
+          .byWidgetPredicate(
+            (w) =>
+                w is Image &&
+                (w.image as NetworkImage).url.contains('tomadoi.com'),
+          )
+          .evaluate()
+          .isNotEmpty;
+    }
+    if (!found) {
+      final texts = find
+          .byType(Text)
+          .evaluate()
+          .map((e) => (e.widget as Text).data)
+          .whereType<String>()
+          .toList();
+      // ignore: avoid_print
+      print('REMOTE_TEXTS=$texts');
+    }
+    expect(found, isTrue, reason: 'リモート絵文字が画像になっていない');
+  });
 }

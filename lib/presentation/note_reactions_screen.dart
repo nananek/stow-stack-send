@@ -83,7 +83,6 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
   void initState() {
     super.initState();
     _load();
-    _loadEmojis();
     _loadPending();
     widget.deps.sync?.addListener(_onSyncChanged);
   }
@@ -126,15 +125,23 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
     return (reaction == null || reaction.isEmpty) ? null : reaction;
   }
 
+  bool _loadingEmojis = false;
+
   Future<void> _loadEmojis() async {
     final cache = widget.deps.emojis;
-    if (cache == null) {
+    if (cache == null || _loadingEmojis) {
       return;
     }
-    final urls = await cache.resolve(widget.account.host);
+    _loadingEmojis = true;
+    // リモートの絵文字（`name@host`）は、その host の一覧まで取りに行く。
+    final urls = await cache.resolveForReactions(widget.account.host, [
+      ..._reactions.map((item) => item.row.reaction),
+      _pending?.reaction,
+    ]);
     if (mounted) {
       setState(() => _emojiUrls = {...urls, ..._payloadEmojiUrls()});
     }
+    _loadingEmojis = false;
   }
 
   /// ピッカーを開き、選ばれたリアクションを積む（design §8.2）。
@@ -293,6 +300,8 @@ class _NoteReactionsScreenState extends State<NoteReactionsScreen> {
         _hiddenCount = filtered.hiddenCount;
         _error = null;
       });
+      // 一覧が揃ってから、リモート絵文字を足しに行く。
+      await _loadEmojis();
     } catch (e) {
       if (!mounted) {
         return;

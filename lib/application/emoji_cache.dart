@@ -102,4 +102,42 @@ class EmojiCache {
       return {for (final row in rows) row.name: row.url};
     }
   }
+
+  /// リアクションに使う短縮名 → URL を、必要な host ぶんだけ揃える。
+  ///
+  /// `:name:` はアカウントのインスタンスの一覧で引く。`name@host` の
+  /// リモート絵文字は、その host の一覧（`/api/emojis`）まで取りに行く。
+  /// Misskey の `emojis` は自分のローカル絵文字しか返さないため、
+  /// 追加の 1 回が要る。取れなければ文字のままにする。
+  Future<Map<String, String>> resolveForReactions(
+    String host,
+    Iterable<String?> reactions, {
+    int maxRemoteHosts = 3,
+  }) async {
+    final out = {...await resolve(host)};
+    final missing = <String, String>{}; // name@host -> host
+    for (final reaction in reactions) {
+      final name = shortcodeName(reaction);
+      if (name == null || out.containsKey(name)) {
+        continue;
+      }
+      final at = name.indexOf('@');
+      if (at <= 0 || at == name.length - 1) {
+        continue;
+      }
+      missing[name] = name.substring(at + 1);
+    }
+    var fetched = 0;
+    for (final remoteHost in missing.values.toSet()) {
+      if (fetched >= maxRemoteHosts) {
+        break;
+      }
+      fetched++;
+      final urls = await resolve(remoteHost);
+      urls.forEach((name, url) {
+        out.putIfAbsent('$name@$remoteHost', () => url);
+      });
+    }
+    return out;
+  }
 }
