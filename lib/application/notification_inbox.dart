@@ -169,6 +169,27 @@ String? notificationHandle(NotificationRow row) {
   return host == null ? '@$username' : '@$username@$host';
 }
 
+/// payload の相手（アイコン・表示名・ハンドル）。
+///
+/// 表示名は Misskey の `name`。空なら null（ハンドルだけ出す）。
+({String handle, String? displayName, String? avatarUrl})? notificationActor(
+  NotificationRow row,
+) {
+  final handle = notificationHandle(row);
+  if (handle == null) {
+    return null;
+  }
+  final user = notificationPayload(row)?['user'];
+  if (user is! Map) {
+    return (handle: handle, displayName: null, avatarUrl: null);
+  }
+  return (
+    handle: handle,
+    displayName: notificationString(user['name']),
+    avatarUrl: notificationString(user['avatarUrl']),
+  );
+}
+
 /// payload を 1 回来だけ解読する。壊れていれば null。
 Map<String, dynamic>? notificationPayload(NotificationRow row) {
   try {

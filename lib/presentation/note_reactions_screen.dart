@@ -13,6 +13,7 @@ import 'package:stowstacksend/presentation/notifications_screen.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 import 'package:stowstacksend/presentation/widgets/mfm_text.dart';
 import 'package:stowstacksend/presentation/widgets/reaction_emoji.dart';
+import 'package:stowstacksend/presentation/widgets/user_avatar.dart';
 import 'package:stowstacksend/presentation/widgets/reaction_picker.dart';
 
 /// 1 つの自分のノートへの反応をまとめて見る画面（design §6.5）。
@@ -672,7 +673,9 @@ class _ReactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final row = item.row;
-    final handle = notificationHandle(row) ?? '@?';
+    final actor = notificationActor(row);
+    final handle = actor?.handle ?? '@?';
+    final displayName = actor?.displayName;
     final label = item.relationLabel;
     final tail = StringBuffer(' ・ ')
       ..write(formatRelativeTime(row.createdAt, now: now));
@@ -681,7 +684,29 @@ class _ReactionTile extends StatelessWidget {
     }
     final followUp = _followUpLine();
     return ListTile(
-      title: Text(handle),
+      leading: UserAvatar(
+        key: ValueKey<String>('reaction-avatar-${row.id}'),
+        name: handle.replaceFirst('@', '').split('@').first,
+        url: actor?.avatarUrl,
+      ),
+      title: Row(
+        children: [
+          Flexible(child: Text(handle, overflow: TextOverflow.ellipsis)),
+          if (displayName != null) ...[
+            const SizedBox(width: AppSpace.s2),
+            Flexible(
+              child: Text(
+                displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: AppColors.muted,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

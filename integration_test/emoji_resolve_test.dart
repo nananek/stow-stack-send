@@ -54,7 +54,8 @@ void main() {
             myNoteId: const Value('note-e2e'),
             reaction: const Value(':$_emojiName:'),
             payloadJson: '{"note":{"id":"note-e2e","text":"絵文字のテスト"},'
-                '"user":{"id":"u-other","username":"other"}}',
+                '"user":{"id":"u-other","username":"other","name":"おとさん",'
+                '"avatarUrl":"http://10.0.2.2:8000/emoji/emogif.gif"}}',
             createdAt: 1,
             fetchedAt: 1,
           ),
@@ -117,6 +118,18 @@ void main() {
       found,
       isTrue,
       reason: 'リアクション / 本文のどこにも $_emojiUrl が出ていない',
+    );
+
+    // 一覧のアイコンと表示名（グレーの小さい字）。
+    expect(find.text('おとさん'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            (w.image as NetworkImage).url ==
+                'http://10.0.2.2:8000/emoji/emogif.gif',
+      ),
+      findsOneWidget,
     );
   });
 }

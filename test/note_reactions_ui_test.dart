@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/account_service.dart';
 import 'package:stowstacksend/application/draft_service.dart';
 import 'package:stowstacksend/application/emoji_cache.dart';
+import 'package:stowstacksend/application/reaction_policy.dart';
+import 'package:stowstacksend/application/settings_service.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/application/reaction_service.dart';
 import 'package:stowstacksend/application/sync_orchestrator.dart';
@@ -53,8 +55,17 @@ class World {
   final SyncOrchestrator sync;
   final AccountRow account;
 
-  NotificationScreenDeps deps({HomeController? home, EmojiCache? emojis}) =>
-      NotificationScreenDeps(db: db, sync: sync, home: home, emojis: emojis);
+  NotificationScreenDeps deps({
+    HomeController? home,
+    EmojiCache? emojis,
+    SettingsService? settings,
+  }) => NotificationScreenDeps(
+    db: db,
+    sync: sync,
+    home: home,
+    emojis: emojis,
+    settings: settings,
+  );
 }
 
 Future<World> makeWorld({bool wifi = false}) async {
@@ -89,12 +100,13 @@ Future<void> _pumpScreen(
   World world, {
   HomeController? home,
   EmojiCache? emojis,
+  SettingsService? settings,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: buildAppTheme(),
       home: NoteReactionsScreen(
-        deps: world.deps(home: home, emojis: emojis),
+        deps: world.deps(home: home, emojis: emojis, settings: settings),
         account: world.account,
         myNoteId: 'note-a',
       ),
@@ -257,6 +269,45 @@ void main() {
     expect(drafts, hasLength(1));
     expect(drafts.single.replyId, 'note-a');
     expect(find.byType(ComposeScreen), findsOneWidget);
+  });
+
+  testWidgets('リアクション一覧にアイコンと、グレーの表示名が出る', (tester) async {
+    final world = await makeWorld();
+    await world.db
+        .into(world.db.notifications)
+        .insert(
+          NotificationsCompanion.insert(
+            id: 'n-actor',
+            accountId: 'a1',
+            notificationId: 'srv-actor',
+            type: 'reaction',
+            userId: const Value('u-actor'),
+            noteId: const Value('note-a'),
+            myNoteId: const Value('note-a'),
+            reaction: const Value('👍'),
+            payloadJson:
+                '{"note":{"id":"note-a","text":"テスト"},'
+                '"user":{"id":"u-actor","username":"kaze","name":"かぜ",'
+                '"avatarUrl":"https://example.invalid/kaze.png"}}',
+            createdAt: 1,
+            fetchedAt: 1,
+          ),
+        );
+    final settings = SettingsService(world.db);
+    await settings.setReactionDisplayPolicy(ReactionDisplayPolicy.all);
+
+    await _pumpScreen(tester, world, settings: settings);
+
+    expect(find.text('@kaze'), findsOneWidget);
+    expect(find.text('かぜ'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            (w.image as NetworkImage).url == 'https://example.invalid/kaze.png',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('カスタム絵文字を並べ、名前で絞れる', (tester) async {

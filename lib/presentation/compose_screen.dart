@@ -43,6 +43,10 @@ class _ComposeScreenState extends State<ComposeScreen> {
   bool _saving = false;
   bool _preview = false;
   Map<String, String> _emojiUrls = const {};
+
+  /// 入力中の `:abc`（未確定のショートコード）。サジェストに使う。
+  String? _emojiQuery;
+  int _emojiQueryStart = 0;
   bool _picking = false;
 
   @override
@@ -60,6 +64,20 @@ class _ComposeScreenState extends State<ComposeScreen> {
     _photoPicker = widget.photoPicker ?? ImagePickerPhotoPicker();
     _text.addListener(_onTextChanged);
     _cw.addListener(_onTextChanged);
+    _loadEmojiUrls();
+  }
+
+  /// プレビューとサジェストのため、開いた時点で一覧を取りに行く。
+  Future<void> _loadEmojiUrls() async {
+    final host = widget.controller.current?.host;
+    final cache = widget.controller.emojiCache;
+    if (host == null || cache == null) {
+      return;
+    }
+    final urls = await cache.resolve(host);
+    if (mounted && urls.isNotEmpty) {
+      setState(() => _emojiUrls = urls);
+    }
   }
 
   @override
@@ -70,7 +88,65 @@ class _ComposeScreenState extends State<ComposeScreen> {
   }
 
   void _onTextChanged() {
-    setState(() {});
+    final active = _activeShortcode(_text.value);
+    setState(() {
+      _emojiQuery = active?.query;
+      _emojiQueryStart = active?.start ?? 0;
+    });
+  }
+
+  /// カーソル直前の、閉じていない `:abc` を拾う。
+  ///
+  /// `:` の前は行頭か空白だけを受け付ける（URL の `://` や時刻を拾わない）。
+  static ({int start, String query})? _activeShortcode(
+    TextEditingValue value,
+  ) {
+    final text = value.text;
+    final caret = value.selection.baseOffset;
+    if (!value.selection.isCollapsed || caret <= 0 || caret > text.length) {
+      return null;
+    }
+    final start = text.lastIndexOf(':', caret - 1);
+    if (start < 0) {
+      return null;
+    }
+    if (start > 0 && !RegExp(r'\s').hasMatch(text[start - 1])) {
+      return null;
+    }
+    final query = text.substring(start + 1, caret);
+    if (query.isEmpty || query.contains(':') || RegExp(r'\s').hasMatch(query)) {
+      return null;
+    }
+    return (start: start, query: query);
+  }
+
+  /// 未確定の `:abc` に当たるカスタム絵文字。
+  List<MapEntry<String, String>> get _emojiSuggestions {
+    final query = _emojiQuery;
+    if (query == null || query.isEmpty) {
+      return const [];
+    }
+    final lower = query.toLowerCase();
+    return _emojiUrls.entries
+        .where((entry) => entry.key.toLowerCase().startsWith(lower))
+        .take(30)
+        .toList();
+  }
+
+  /// サジェストを選ぶ。`:abc` を `:name:` で置き換える。
+  void _applyEmojiSuggestion(String name) {
+    final caret = _text.selection.baseOffset;
+    if (caret < 0) {
+      return;
+    }
+    final replacement = ':$name:';
+    final next = _text.text.replaceRange(_emojiQueryStart, caret, replacement);
+    _text.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(
+        offset: _emojiQueryStart + replacement.length,
+      ),
+    );
   }
 
   bool get _canSave =>
@@ -286,6 +362,48 @@ class _ComposeScreenState extends State<ComposeScreen> {
               alignLabelWithHint: true,
             ),
           ),
+          if (_emojiSuggestions.isNotEmpty)
+            Container(
+              key: const Key('emoji-suggestions'),
+              height: 56,
+              margin: const EdgeInsets.only(bottom: AppSpace.s2),
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: _emojiSuggestions.length,
+                separatorBuilder: (_, _) => const SizedBox(width: AppSpace.s1),
+                itemBuilder: (context, index) {
+                  final entry = _emojiSuggestions[index];
+                  return InkWell(
+                    key: ValueKey<String>('emoji-suggest-${entry.key}'),
+                    onTap: () => _applyEmojiSuggestion(entry.key),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s1,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Image.network(
+                            entry.value,
+                            width: 28,
+                            height: 28,
+                            semanticLabel: entry.key,
+                            errorBuilder: (_, _, _) => const Icon(
+                              Icons.emoji_emotions_outlined,
+                              size: 24,
+                            ),
+                          ),
+                          Text(
+                            ':${entry.key}:',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           SwitchListTile(
             key: const Key('compose-preview-toggle'),
             contentPadding: EdgeInsets.zero,
