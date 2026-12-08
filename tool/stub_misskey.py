@@ -112,6 +112,37 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/users/notes":
+            self._json(
+                200,
+                [
+                    {
+                        "id": "tl-note-2",
+                        "text": "ふたつめのノート :emogif:",
+                        "cw": None,
+                        "createdAt": "2026-12-07T03:00:00.000Z",
+                        "files": [
+                            {
+                                "url": f"http://{self.headers.get('Host')}/emoji/emogif.gif",
+                                "thumbnailUrl": f"http://{self.headers.get('Host')}/emoji/emogif.gif",
+                            }
+                        ],
+                        "emojis": {
+                            "emogif": f"http://{self.headers.get('Host')}/emoji/emogif.gif"
+                        },
+                    },
+                    {
+                        "id": "tl-note-1",
+                        "text": "ひとつめのノート",
+                        "cw": None,
+                        "createdAt": "2026-12-07T02:00:00.000Z",
+                        "files": [],
+                        "emojis": {},
+                    },
+                ],
+            )
+            return
+
         if path == "/api/i":
             token = request.get("i", "")
             index = 0

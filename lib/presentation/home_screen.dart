@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:stowstacksend/application/home_controller.dart';
 import 'package:stowstacksend/domain/draft.dart';
@@ -8,6 +9,9 @@ import 'package:stowstacksend/presentation/compose_screen.dart';
 import 'package:stowstacksend/presentation/notifications_screen.dart';
 import 'package:stowstacksend/presentation/settings_screen.dart';
 import 'package:stowstacksend/presentation/widgets/account_avatar.dart';
+import 'package:stowstacksend/application/timeline_controller.dart';
+import 'package:stowstacksend/presentation/timeline_screen.dart';
+import 'package:stowstacksend/presentation/widgets/media_thumb.dart';
 import 'package:stowstacksend/infrastructure/misskey/miauth_client.dart';
 import 'package:stowstacksend/presentation/theme.dart';
 
@@ -89,6 +93,26 @@ class _HomeScreenState extends State<HomeScreen> {
     return provided.copyWith(
       sync: widget.controller.sync,
       home: widget.controller,
+    );
+  }
+
+  /// 自分のノート（サーバー上）を見る。
+  Future<void> _openTimeline() async {
+    final account = widget.controller.current;
+    if (account == null) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TimelineScreen(
+          controller: TimelineController(
+            account: account,
+            tokens: widget.controller.accountService.tokens,
+            allowInsecureLocal: kDebugMode,
+          ),
+          emojis: widget.controller.emojiCache,
+        ),
+      ),
     );
   }
 
@@ -193,6 +217,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
         actions: [
+          IconButton(
+            key: const Key('open-timeline'),
+            onPressed: current == null ? null : _openTimeline,
+            tooltip: '自分のノート',
+            icon: const Icon(Icons.article_outlined),
+          ),
           IconButton(
             onPressed: _openNotifications,
             tooltip: '通知',
@@ -353,11 +383,34 @@ class _DraftRow extends StatelessWidget {
     final state = DraftState.fromWire(draft.state);
     final detail = draftDetailLine(draft, wifiAvailable: wifiAvailable);
     final canSend = state != DraftState.sent && state != DraftState.sending;
+    final media = DraftMedia.decodeList(draft.mediaJson);
     return ListTile(
-      title: Text(
-        draft.body.isEmpty ? '(本文なし)' : draft.body,
-        maxLines: 3,
-        overflow: TextOverflow.ellipsis,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            draft.body.isEmpty ? '(本文なし)' : draft.body,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (media.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpace.s1),
+              child: Row(
+                children: [
+                  for (final item in media.take(4))
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpace.s1),
+                      child: MediaThumb(
+                        path: item.localPath,
+                        size: 48,
+                        alt: item.alt,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
       ),
       subtitle: Text(
         detail == null

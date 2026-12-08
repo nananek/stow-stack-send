@@ -134,7 +134,7 @@ void main() {
     await db.close();
   });
 
-  testWidgets('Wi-Fi があるときの送信指示で notes/create が通り sent になる', (tester) async {
+  testWidgets('Wi-Fi があるときの送信指示で notes/create が通り、端末から消える', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final tokens = SecureTokenStore();
     const tokenRef = 'ref-m2-send';
@@ -175,25 +175,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('送信'));
 
+    // 送り終えたら端末から消える（design §3.2 改）。
     await _pumpUntil(
       tester,
-      () async => (await drafts.find(draft.id))?.state == 'sent',
+      () async => (await drafts.find(draft.id)) == null,
       timeout: const Duration(minutes: 2),
     );
-
-    final row = (await drafts.find(draft.id))!;
-    expect(row.sentNoteId, startsWith('stub-note-'));
-    expect(row.sentAt, isNotNull);
-    await _pumpUntil(
-      tester,
-      () => find.textContaining('送信済み ・').evaluate().isNotEmpty,
-    );
+    expect(find.text('Wi-Fi で送る下書き'), findsNothing);
 
     await tokens.delete(tokenRef);
     await db.close();
   });
 
-  testWidgets('写真つきの下書きは送信時にアップロードされ、fileId が残る', (tester) async {
+  testWidgets('写真つきの下書きは送信時にアップロードされ、送信後に消える', (tester) async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     final tokens = SecureTokenStore();
     const tokenRef = 'ref-m4-photo';
@@ -241,23 +235,14 @@ void main() {
     );
 
     await sync.enqueue(draft.id);
-    // 送信が終わる（sent / failed / blocked のどれか）まで待つ。
+    // 送り終えたら行ごと消える（添えた画像の実体も消える）。
     await _pumpUntil(
       tester,
-      () async {
-        final state = (await drafts.find(draft.id))?.state;
-        return state != null && state != 'local' && state != 'queued' && state != 'sending';
-      },
+      () async => (await drafts.find(draft.id)) == null,
       timeout: const Duration(minutes: 2),
     );
-
-    final sent = (await drafts.find(draft.id))!;
-    expect(sent.state, 'sent', reason: '${sent.lastErrorCode}: ${sent.lastErrorMessage}');
-    expect(sent.sentNoteId, startsWith('stub-note-'));
-    // アップロードで得た fileId が DB に書き戻っている（再アップロード防止）。
-    final media = DraftMedia.decodeList(sent.mediaJson);
-    expect(media, hasLength(1));
-    expect(media.single.driveFileId, startsWith('stub-file-'));
+    // 送信後に画像の実体も消えている。
+    expect(file.existsSync(), isFalse, reason: '送信後に画像が残っている');
 
     await dir.delete(recursive: true);
   });

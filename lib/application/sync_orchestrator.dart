@@ -325,7 +325,7 @@ class SyncOrchestrator extends ChangeNotifier {
     try {
       // design §3.4: 未アップロードの画像 → fileId の書き戻し → notes/create。
       final fileIds = await _uploadPendingMedia(draft, base: base, token: token);
-      final noteId = await _api.createNote(
+      await _api.createNote(
         base: base,
         token: token,
         text: draft.body,
@@ -337,11 +337,8 @@ class SyncOrchestrator extends ChangeNotifier {
         fileIds: fileIds,
       );
       final sentAt = _now().millisecondsSinceEpoch;
-      await _drafts.markSent(
-        draft.id,
-        noteId: noteId,
-        sentAt: sentAt,
-      );
+      // 送ったものは端末に残さない（design §3.2）。画像の実体も消す。
+      await _drafts.deleteSentDraft(draft);
       // リアクション通知のクールタイムの起点（design §6.2）。
       await _accounts.markPosted(draft.accountId, at: sentAt);
       // 送った分だけ「下書き N 件」を減らす（0 なら取り下げる）。

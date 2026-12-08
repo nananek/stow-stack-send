@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mfm/mfm.dart';
 
@@ -34,7 +36,10 @@ class MfmText extends StatelessWidget {
       isUseAnimation: false,
       emojiBuilder: (context, name, emojiStyle) {
         final url = _urlFor(name);
-        final size = (emojiStyle?.fontSize ?? base.fontSize ?? 14) * 1.3;
+        // 行の高さを超えない大きさにする。絵文字で行が伸びると読みにくい。
+        final fontSize = emojiStyle?.fontSize ?? base.fontSize ?? 14;
+        final lineHeight = fontSize * (base.height ?? 1.2);
+        final size = math.min(fontSize * 1.3, lineHeight);
         final fallback = Text(':$name:', style: emojiStyle ?? base);
         if (url == null) {
           return fallback;

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:stowstacksend/domain/draft.dart';
 import 'package:stowstacksend/domain/draft_media.dart';
@@ -105,6 +107,24 @@ class DraftService {
 
   Future<void> delete(String id) async {
     await (db.delete(db.drafts)..where((t) => t.id.equals(id))).go();
+  }
+
+  /// 送り終えた 1 件を端末から消す（添えた画像の実体も消す）。
+  ///
+  /// 「送ったものは手元に残さない」。残す意味が無く、容量と一覧の
+  /// ノイズになるだけなので、送信が確定した時点で消す。
+  Future<void> deleteSentDraft(DraftRow draft) async {
+    for (final media in DraftMedia.decodeList(draft.mediaJson)) {
+      try {
+        final file = File(media.localPath);
+        if (file.existsSync()) {
+          await file.delete();
+        }
+      } catch (_) {
+        // 消せなくても行は消す。孤児のファイルはあとで掃除すればよい。
+      }
+    }
+    await delete(draft.id);
   }
 
   // ここから同期キュー（design §3.2 / §3.5）。

@@ -359,7 +359,7 @@ void main() {
       (await w.reactions.find(second.id))!.state,
       PendingReactionState.sent.wire,
     );
-    expect((await w.drafts.find(draft.id))!.state, DraftState.sent.wire);
+    expect(await w.drafts.find(draft.id), isNull);
     expect(w.reactionApi.createCount, 2);
     await w.db.close();
   });

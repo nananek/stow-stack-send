@@ -120,10 +120,8 @@ void main() {
     expect(w.fileApi.calls[1]['alt'], isNull);
     expect(w.fileApi.calls[0]['mime'], 'image/jpeg');
 
-    final row = (await w.drafts.find(draft.id))!;
-    expect(row.state, DraftState.sent.wire);
-    final media = DraftMedia.decodeList(row.mediaJson);
-    expect(media.map((m) => m.driveFileId), ['file-1', 'file-2']);
+    // 送り終えたら端末から消える（画像の実体ごと）。
+    expect(await w.drafts.find(draft.id), isNull);
     await w.db.close();
   });
 
@@ -159,10 +157,8 @@ void main() {
     w.clock = w.clock.add(const Duration(minutes: 2));
     await w.sync.drain();
 
-    row = (await w.drafts.find(draft.id))!;
-    expect(row.state, DraftState.sent.wire);
-    media = DraftMedia.decodeList(row.mediaJson);
-    expect(media.map((m) => m.driveFileId), ['file-1', 'file-2', 'file-3']);
+    // 送り終えたら端末から消える。上げ直していないことは calls で見る。
+    expect(await w.drafts.find(draft.id), isNull);
     expect(
       w.fileApi.calls.map((c) => c['path']),
       [
@@ -231,8 +227,7 @@ void main() {
     await w.sync.drain();
 
     expect(w.fileApi.calls, hasLength(16));
-    final row = (await w.drafts.find(draft.id))!;
-    expect(row.state, DraftState.sent.wire);
+    expect(await w.drafts.find(draft.id), isNull);
     expect(w.api.calls.single['fileIds'], hasLength(16));
     await w.db.close();
   });
