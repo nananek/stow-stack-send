@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,6 +50,29 @@ Future<AccountRow> _seed(AppDatabase db) async {
   await seedAccount(db, id: 'a1', tokenRef: 'ref-a1', tokens: tokens);
   await tokens.write('ref-a1', 'token-a1');
   return (db.select(db.accounts)..where((t) => t.id.equals('a1'))).getSingle();
+}
+
+/// 送った本文をそのまま覚えるアダプタ（`withFiles` を送っていないことの確認用）。
+class _RecordingAdapter implements HttpClientAdapter {
+  final List<Map<String, dynamic>> bodies = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final data = options.data;
+    if (data is Map) {
+      bodies.add(Map<String, dynamic>.from(data));
+    }
+    return ResponseBody.fromString('[]', 200, headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+    });
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 
 void main() {
@@ -135,6 +161,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('タイムラインを取れませんでした'), findsOneWidget);
+  });
+
+  test('タイムラインは withFiles を送らない（テキストだけのノートも返す）', () async {
+    final dio = Dio();
+    final adapter = _RecordingAdapter();
+    dio.httpClientAdapter = adapter;
+
+    await TimelineApi(dio: dio).userNotes(
+      base: Uri.parse('https://misskey.example'),
+      token: 'tok',
+      userId: 'u1',
+    );
+
+    expect(adapter.bodies, hasLength(1));
+    expect(adapter.bodies.single.containsKey('withFiles'), isFalse);
+    expect(adapter.bodies.single['userId'], 'u1');
   });
 }
 

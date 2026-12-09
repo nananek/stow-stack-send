@@ -67,4 +67,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('media-preview-close')), findsNothing);
   });
+
+  testWidgets('拡大は画面いっぱいで、× は画面の右上に固定される', (tester) async {
+    final path = _writePng();
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: Center(child: MediaThumb(path: path)))),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(MediaThumb));
+    await tester.pumpAndSettle();
+
+    // Dialog の枠（insetPadding）で縮めない。
+    expect(find.byType(Dialog), findsNothing);
+
+    final view = tester.view;
+    final size = Size(
+      view.physicalSize.width / view.devicePixelRatio,
+      view.physicalSize.height / view.devicePixelRatio,
+    );
+    final close = tester.getCenter(
+      find.byKey(const Key('media-preview-close')),
+    );
+    expect(close.dx, greaterThan(size.width - 80));
+    expect(close.dy, lessThan(80));
+  });
 }

@@ -82,7 +82,7 @@ class TimelineApi {
         'i': token,
         'userId': userId,
         'limit': limit,
-        'withFiles': true,
+        // `withFiles: true` は「ファイル付きだけ」に絞るフィルタ。付けない。
         ?untilId == null ? null : 'untilId': untilId,
       },
     );
