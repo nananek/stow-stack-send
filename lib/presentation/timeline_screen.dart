@@ -10,6 +10,8 @@ import 'package:stowstacksend/presentation/widgets/mfm_text.dart';
 /// 自分のノートを読むページ。
 ///
 /// 送ったものを端末に残さない代わりに、ここでサーバー上の自分のノートを見る。
+///
+/// 画像の有無で絞らない（`withFiles` は付けない）。
 class TimelineScreen extends StatefulWidget {
   const TimelineScreen({
     super.key,
