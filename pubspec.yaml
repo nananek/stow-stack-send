@@ -42,7 +42,7 @@ dependencies:
   drift: ^2.35.4
   drift_flutter: ^0.3.1
   flutter_web_auth_2: ^6.1.0
-  uuid: ^4.6.0
+  uuid: ^4.7.0
   misskey_dart:
     git:
       url: https://github.com/shiosyakeyakini-info/misskey_dart.git
