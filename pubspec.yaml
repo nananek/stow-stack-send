@@ -39,7 +39,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   dio: ^5.11.1
   flutter_secure_storage: ^11.2.0
-  drift: ^2.35.4
+  drift: ^2.36.0
   drift_flutter: ^0.3.1
   flutter_web_auth_2: ^6.1.0
   uuid: ^4.7.0
