@@ -69,20 +69,21 @@ flutter test integration_test/app_test.dart -d emulator-5558
 
 ## 配布（Pages と F-Droid）
 
-ページも F-Droid リポジトリも、このリポジトリの `gh-pages` ブランチに置く。別リポジトリを作らない。
+Pages と F-Droid リポジトリは GitHub Actions artifact から公開する。`gh-pages` ブランチや別リポジトリは使わない。
 
 ```text
-gh-pages/
+docs/pages/                 配布ページのソース
 ├─ index.html      配布ページ
-├─ qr.png          F-Droid 用 QR（docs/fdroid-qr.png と同じ内容）
-└─ fdroid/repo/    署名済み索引 + APK
+└─ (Actions artifact に fdroid/repo/ を追加してデプロイ)
 ```
 
-- GitHub Pages の source は `gh-pages` ブランチ（workflow 配信にしない）。
+- GitHub Pages の source は GitHub Actions。`gh-pages` ブランチが無くても公開できる。
+- 初回は Pages の Source を GitHub Actions にし、`fdroid` workflow を `main` から手動実行する。
+  `github-pages` Environment の Deployment branches and tags は `main` と `v*` を許可する。
 - F-Droid のメタデータは `fdroid/metadata/<packageId>.yml`。
 - 版番号はしばらく `0.1.x` のまま。上げるときは `version: 0.1.N+K`（K は versionCode、前回+1）。
 - 版を出すのは **tag を push するだけ**（`v0.1.2` など）。`release.yml` が署名済み APK を作って
-  Release に添付し、`fdroid.yml` が索引を作り直して gh-pages に push する。
+  Release に添付し、`fdroid.yml` が索引と Pages artifact を作り `actions/deploy-pages` で公開する。
 - 鍵は **GitHub Actions の secrets** が正: `APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
   `APP_KEY_PASSWORD` / `FDROID_KEYSTORE_B64` / `FDROID_CONFIG_YML`。
   PR では復元しない（tag と release のときだけ）。

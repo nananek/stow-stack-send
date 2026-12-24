@@ -13,7 +13,7 @@
 | applicationId | `work.chromoly.stowstacksend` |
 | GitHub リポジトリ | `nananek/stow-stack-send` |
 | ドメイン | `chromoly.work` |
-| F-Droid リポジトリ | 同一リポジトリの `gh-pages`（`fdroid/repo`） |
+| F-Droid リポジトリ | 同一リポジトリの GitHub Pages（Actions artifact 内 `fdroid/repo`） |
 | ライセンス | MIT（`misskey_dart` も MIT） |
 | 対象端末 | Pixel 10a（Android） |
 | iOS | 永久にスコープ外 |
@@ -696,14 +696,13 @@ stow-stack-send/            # アプリ本体。配布物もこのリポジト�
 ├─ .github/workflows/
 │   ├─ ci.yml              # analyze / test / 実 Misskey 相手の E2E / APK ビルド
 │   ├─ release.yml         # tag v* → 署名済み APK を Release に添付
-│   └─ fdroid.yml          # Release 完了 → 索引を作り直して gh-pages へ
-└─ gh-pages ブランチ
-    ├─ index.html          # 配布ページ
-    ├─ qr.png              # 上の fdroid-qr.png と同じ絵
-    └─ fdroid/repo/        # 署名済み索引と APK（repo_url のパスと一致させる）
+│   └─ fdroid.yml          # Release 完了 → 索引を作り Pages Actions でデプロイ
+└─ docs/pages/index.html   # Pages 配布ページのソース
 ```
 
-- 別リポジトリ（`fdroid-repo` など）は作らない。Pages の配信元は `gh-pages` ブランチ。
+- 別リポジトリ（`fdroid-repo` など）や `gh-pages` ブランチは使わない。Pages の配信元は GitHub Actions。
+- 初回は Pages の Source を GitHub Actions にして、`fdroid` workflow を `main` から手動実行する。
+  `github-pages` Environment は `main` と `v*` を許可する。
 - メタデータは `fdroid/metadata/<package.id>.yml`。`fdroid update` はカレントの
   `config.yml` を読むので、CI では作業ディレクトリに鍵と一緒に置いてから実行する。
 - 署名鍵は **Actions の secrets**（`APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
@@ -745,9 +744,9 @@ Scan with F-Droid, or add manually:
   debug APK のビルド。E2E は `tool/misskey-e2e/` の compose でインスタンスを立て、
   `test/real_misskey_test.dart` を流す（MiAuth・`i`・`notes/create`）。
 - `release.yml`（tag `v*`）: secrets のアプリ署名鍵で APK を作り、Release に添付する。
-- `fdroid.yml`（release 完了 / 手動）: secrets の索引鍵で `fdroid update` し、`gh-pages` の
-  `fdroid/repo` を差し替える。`release: published` は GITHUB_TOKEN で作った Release では
-  発火しないので `workflow_run` で受ける。
+- `fdroid.yml`（release 完了 / 手動）: secrets の索引鍵で `fdroid update` し、配布ページと
+  F-Droid repo を Pages artifact としてデプロイする。`release: published` は GITHUB_TOKEN で
+  作った Release では発火しないので `workflow_run` で受ける。
 - アプリ署名鍵とリポジトリ署名鍵は別 secret。両方バックアップする。
 - `versionCode` が前回より増えていることを確認する（tag を打つ前に pubspec の `+N` を上げる）。
 
