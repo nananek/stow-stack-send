@@ -59,16 +59,9 @@ flutter test integration_test/app_test.dart -d emulator-5558
 
 ### 配布
 
-ページと F-Droid リポジトリは、このリポジトリの `gh-pages` ブランチに置く（別リポジトリは作らない）。
-
-```text
-gh-pages/
-├─ index.html        配布ページ（紙面系の配色）
-├─ qr.png            F-Droid 用 QR（docs/fdroid-qr.png と同じ内容）
-└─ fdroid/repo/      署名済みインデックスと APK
-```
-
-版を出すのは tag を push するだけ。CI が署名済み APK を Release に添付し、F-Droid の索引も更新する。
+GitHub Pages は Actions artifact から公開するため、`gh-pages` ブランチは不要。
+Release workflow が署名済み APK を Release に添付し、続く F-Droid workflow が索引・配布ページを
+組み立てて Pages にデプロイする。
 
 ```sh
 git tag v0.1.1 && git push origin v0.1.1
@@ -77,6 +70,8 @@ git tag v0.1.1 && git push origin v0.1.1
 - 署名鍵は GitHub Actions の secrets に置く（`APP_KEYSTORE_B64` / `APP_KEYSTORE_PASSWORD` /
   `APP_KEY_PASSWORD` / `FDROID_KEYSTORE_B64` / `FDROID_CONFIG_YML`）。commit しない。
 - 手元で索引を作り直すときは `tool/fdroid-update.sh <apk>`（鍵は `~/.config/fdroid/` の控え）。
+- Pages の Source は GitHub Actions。初回は `fdroid` workflow を `main` から手動実行し、
+  `github-pages` Environment の許可対象に `main` とリリースタグ `v*` を含める。
 - インデックス署名鍵の指紋は README と配布ページに書く。変えるときは両方直す。
 - `versionCode` を上げないと F-Droid は更新を出さない（`pubspec.yaml` の `+N`）。
 
