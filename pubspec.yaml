@@ -49,7 +49,7 @@ dependencies:
       ref: 4455e7fbf15964d914a96ba5a634fd4078954681
   image_picker: ^1.2.4
   flutter_image_compress: ^2.5.1
-  path_provider: ^2.1.6
+  path_provider: ^2.1.7
   flutter_local_notifications: ^23.2.0
   workmanager: ^0.10.10
   mfm_parser: ^1.0.7
